@@ -6,6 +6,7 @@ from pathlib import Path
 from zoneinfo import ZoneInfo, ZoneInfoNotFoundError
 
 import yaml
+from dotenv import dotenv_values
 
 ENV = re.compile(r"\$\{([A-Za-z_][A-Za-z_0-9]*)\}")
 SECRET = re.compile(r"password|secret|token|api_key", re.I)
@@ -63,7 +64,7 @@ def validate_step(step, domain):
         check(step.get("manage_webhook") is False, "voipms requires manage_webhook: false")
 
 
-def load(path: Path, only=None):
+def load(path: Path, only=None, *, include_disabled=False):
     try:
         cfg = yaml.load(path.read_text(encoding="utf-8"), Loader=Loader)
     except (OSError, UnicodeError, yaml.YAMLError) as exc:
@@ -91,11 +92,19 @@ def load(path: Path, only=None):
     for repo, spec in items.items():
         check(matches(r"[A-Za-z0-9-]+/[A-Za-z0-9_-][A-Za-z0-9_.-]*", repo),
               "expected owner/repository")
-        fields(spec, "domain enabled version setup flow_steps expect", repo)
+        fields(spec, "domain enabled version setup flow_steps expect env_file local_path", repo)
         domain = spec.get("domain")
         check(matches(NAME, domain) and domain not in domains, "invalid or duplicate domain")
         domains.add(domain)
         check(type(spec.get("enabled", True)) is bool, "enabled must be a boolean")
+        for field in ("env_file", "local_path"):
+            if field in spec:
+                value = spec[field]
+                check(isinstance(value, str) and value.strip() and "\0" not in value,
+                      f"invalid {field}")
+                spec[field] = path.resolve().parent / value
+        check("local_path" not in spec or "version" not in spec,
+              "choose local_path or a release version")
         check(matches(TAG, spec.setdefault("version", "latest")), "invalid release tag")
         check(spec.setdefault("setup", "flow") in ("flow", "install_only"), "unsupported setup")
         steps = spec.setdefault("flow_steps", [])
@@ -116,14 +125,44 @@ def load(path: Path, only=None):
             ids = expect.setdefault("entity_ids", [])
             check(isinstance(ids, list) and all(matches(NAME + r"\.[a-z0-9_]+", x) for x in ids),
                   "invalid entity_ids")
-        if spec.get("enabled", True) and (not only or repo == only):
+        if (include_disabled or spec.get("enabled", True)) and (not only or repo == only):
             selected[repo] = spec
     check(selected, "no enabled integrations selected")
     cfg["integrations"] = selected
     return cfg
 
 
-def payload(step):
+def variables(spec):
+    """Return required and conditional placeholder names without reading any files."""
+    required, conditional = set(), set()
+    for step in spec["flow_steps"]:
+        names = conditional if step.get("optional") else required
+        for value in step.values():
+            if isinstance(value, str) and (match := ENV.fullmatch(value)):
+                names.add(match[1])
+    return required, conditional - required
+
+
+def environment(spec):
+    """Resolve only this entry's names. Never export dotenv data to child processes."""
+    required, conditional = variables(spec)
+    names = required | conditional
+    values = {key: os.environ[key] for key in names if key in os.environ}
+    if "env_file" in spec and names - values.keys():
+        try:
+            with spec["env_file"].open(encoding="utf-8-sig") as stream:
+                local = dotenv_values(stream=stream, interpolate=False)
+        except FileNotFoundError:
+            local = {}
+        except (OSError, UnicodeError) as exc:
+            raise Invalid("cannot read env_file") from exc
+        for key in names - values.keys():
+            if local.get(key):
+                values[key] = local[key]
+    return values
+
+
+def payload(step, values):
     """Only resolve variables when HA actually asks for this step."""
     if "menu" in step:
         return {"next_step_id": step["menu"]}
@@ -132,7 +171,7 @@ def payload(step):
         if key in ("step", "optional"):
             continue
         if isinstance(value, str) and (match := ENV.fullmatch(value)):
-            value = os.getenv(match[1])
+            value = values.get(match[1])
             if not value:
                 raise Missing(match[1])
         result[key] = value

@@ -10,7 +10,7 @@ from urllib.request import HTTPRedirectHandler, ProxyHandler, Request, build_ope
 
 from websockets.sync.client import connect
 
-from .config import payload
+from .config import environment, payload
 
 
 class Failure(Exception):
@@ -79,6 +79,7 @@ class HomeAssistant:
         return self.call("/api/config")["version"]
 
     def configure(self, spec):
+        values = environment(spec)
         path = "/api/config/config_entries/flow"
         result = self.call(path, {"handler": spec["domain"]})
         steps = iter(spec["flow_steps"])
@@ -105,7 +106,7 @@ class HomeAssistant:
                 raise Failure("step type changed")
             if not re.fullmatch(r"[a-zA-Z0-9_-]+", result["flow_id"]):
                 raise Failure("invalid flow identifier")
-            result = self.call(path + "/" + result["flow_id"], payload(step))
+            result = self.call(path + "/" + result["flow_id"], payload(step, values))
         if any(not step.get("optional") for step in steps):
             raise Failure("expected step missing")
 

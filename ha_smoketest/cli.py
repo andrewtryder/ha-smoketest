@@ -10,7 +10,7 @@ from pathlib import Path
 from urllib.error import HTTPError
 
 from . import runtime
-from .config import Invalid, Missing, load
+from .config import Invalid, Missing, environment, load, variables
 from .homeassistant import Failure, HomeAssistant
 
 
@@ -24,7 +24,7 @@ def check_entry(ha, name, spec, row, timeout):
         row.update(status="PASS", healthy=good, total=total, reason="")
     except Missing as exc:
         row.update(status="SKIPPED", reason=f"missing environment variable {exc}")
-    except Failure as exc:
+    except (Invalid, Failure) as exc:
         row.update(status="FAIL", reason=str(exc))
     except TimeoutError:
         row.update(status="FAIL", reason="setup or entity timeout")
@@ -46,7 +46,8 @@ def execute(cfg, root, report):
         except HTTPError as exc:
             row.update(status="FAIL", reason=f"release HTTP {exc.code}")
         except Exception:
-            row.update(status="FAIL", reason="download or invalid release")
+            reason = "invalid local component" if "local_path" in spec else "download or invalid release"
+            row.update(status="FAIL", reason=reason)
         else:
             ready.append((spec, row))
     if not ready:
@@ -106,14 +107,40 @@ def interrupt(signum, frame):
     raise KeyboardInterrupt
 
 
+def check_env(cfg):
+    """Offline preflight. Print names only, even when some fields are unset."""
+    code = 0
+    for repo, spec in cfg["integrations"].items():
+        required, conditional = variables(spec)
+        values = environment(spec)
+        present = {key for key, value in values.items() if value}
+        missing = required - present
+        status = "MISSING " + ", ".join(sorted(missing)) if missing else "OK"
+        if not required and not conditional:
+            status = "no variables"
+        if missing:
+            code = 1
+        if conditional - present:
+            status += " (conditional unset: " + ", ".join(sorted(conditional - present)) + ")"
+        flag = "" if spec.get("enabled", True) else " [disabled]"
+        print(f"{repo}{flag}: {status}")
+    return code
+
+
 def main(argv=None):
     parser = argparse.ArgumentParser(prog="ha-smoketest", description=__doc__)
-    parser.add_argument("command", choices=("validate", "run"))
+    parser.add_argument("command", choices=("validate", "check-env", "run"))
     parser.add_argument("--config", type=Path, default=Path("smoketest.yaml"))
     parser.add_argument("--only", metavar="OWNER/REPO")
+    parser.add_argument("--include-disabled", action="store_true",
+                        help="check-env only: inspect disabled entries without running them")
     args = parser.parse_args(argv)
+    if args.include_disabled and args.command != "check-env":
+        parser.error("--include-disabled is only for check-env")
     try:
-        cfg = load(args.config, args.only)
+        cfg = load(args.config, args.only, include_disabled=args.include_disabled)
+        if args.command == "check-env":
+            return check_env(cfg)
     except Invalid as exc:
         print(f"Invalid config: {exc}", file=sys.stderr)
         return 2

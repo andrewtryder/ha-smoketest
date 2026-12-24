@@ -43,34 +43,37 @@ integrations:
   # Opt in individually after reviewing each service and account.
   andrewtryder/ha-ecowater-cloud:
     enabled: false
+    env_file: ../ha-ecowater-cloud/.env
     # Do not poll an account concurrently with another HA instance.
     domain: ecowater_cloud
     setup: flow
     flow_steps:
       - step: user
-        username: ${HA_ECOWATER_USERNAME}
-        password: ${HA_ECOWATER_PASSWORD}
+        username: ${ECOWATER_USERNAME}
+        password: ${ECOWATER_PASSWORD}
         region: us
     expect:
       min_entities: 1
 
   andrewtryder/ha-herohealth:
     enabled: false
+    env_file: ../ha-herohealth/.env
     domain: hero_health
     expect:
       min_entities: 1
     setup: flow
     flow_steps:
       - step: user
-        email: ${HA_HEROHEALTH_EMAIL}
-        password: ${HA_HEROHEALTH_PASSWORD}
+        email: ${HERO_EMAIL}
+        password: ${HERO_PASSWORD}
       # Only shown when the login finds more than one account.
       - step: account
         optional: true
-        account_id: ${HA_HEROHEALTH_ACCOUNT_ID}
+        account_id: ${HERO_ACCOUNT_ID}
 
   andrewtryder/ha-iguardstove:
     enabled: false
+    env_file: ../ha-iguardstove/.env
     domain: iguardstove
     setup: flow
     flow_steps:
@@ -82,6 +85,7 @@ integrations:
 
   andrewtryder/ha-smart-oil-gauge:
     enabled: false
+    env_file: ../ha-smart-oil-gauge/.env
     domain: smart_oil_gauge
     setup: flow
     flow_steps:
@@ -94,6 +98,7 @@ integrations:
 
   andrewtryder/ha-sunsethue:
     enabled: false
+    env_file: ../ha-sunsethue/.env
     domain: sunsethue
     setup: flow
     flow_steps:
@@ -109,13 +114,14 @@ integrations:
 
   andrewtryder/ha-voipms:
     enabled: false
+    env_file: ../ha-voipms/.env
     domain: voipms
     setup: flow
     flow_steps:
       - step: user
-        username: ${HA_VOIPMS_USERNAME}
-        password: ${HA_VOIPMS_PASSWORD}
-        default_did: ${HA_VOIPMS_DEFAULT_DID}
+        username: ${VOIPMS_API_USERNAME}
+        password: ${VOIPMS_API_PASSWORD}
+        default_did: ${VOIPMS_DEFAULT_DID}
         # REQUIRED for testing: the default (true) lets the integration manage the DID's
         # SMS webhook, which would repoint SMS delivery away from your home HA.
         manage_webhook: false
@@ -129,6 +135,7 @@ integrations:
 
   andrewtryder/ha-xfinity:
     enabled: false
+    env_file: ../ha-xfinity/.env
     domain: xfinity
     setup: flow
     # Prefer a fresh browserless login over seeding a refresh token: Xfinity returns a new
@@ -139,7 +146,7 @@ integrations:
       - step: user
         menu: browserless
       - step: browserless
-        address: ${HA_XFINITY_ADDRESS}
+        address: ${XFINITY_ADDRESS}
         username: ${HA_XFINITY_USERNAME}
         password: ${HA_XFINITY_PASSWORD}
         browserless_api_key: ${HA_XFINITY_BROWSERLESS_API_KEY}

@@ -1,8 +1,9 @@
-"""Opt-in test against the real HA image. Only the GitHub download is replaced."""
+"""Opt-in test against the real HA image. Check release and local inputs."""
 
 import io
 import json
 import os
+import shutil
 from pathlib import Path
 import tempfile
 import unittest
@@ -42,3 +43,28 @@ integrations:
             self.assertEqual(summary["results"][0]["healthy"], 1)
             name = next(call.args[2] for call in docker.call_args_list if call.args[0] == "create")
             self.assertEqual(runtime.docker("ps", "-aq", "--filter", f"name=^{name}$"), "")
+
+    def test_local_checkout(self):
+        fixture = Path(__file__).parent / "fixtures" / "smoke_demo"
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            shutil.copytree(fixture, root / "demo/custom_components/smoke_demo")
+            (root / "demo/.env").write_text("DEMO_READING=42\n")
+            path = root / "config.yaml"
+            path.write_text("""version: 1
+integrations:
+  local/demo:
+    domain: smoke_demo
+    local_path: demo
+    env_file: demo/.env
+    flow_steps:
+      - step: user
+        value: ${DEMO_READING}
+""")
+            with patch.object(runtime, "download") as download:
+                result = cli.main(["run", "--config", str(path)])
+                download.assert_not_called()
+            summary = json.loads((root / "smoketest-results/summary.json").read_text())
+            self.assertEqual(result, 0, summary)
+            self.assertEqual(summary["results"][0]["release"], "local")
+            self.assertEqual(summary["results"][0]["healthy"], 1)

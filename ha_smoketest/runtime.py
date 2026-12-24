@@ -1,7 +1,8 @@
-"""Fetch standard GitHub releases and own one local Docker container."""
+"""Stage GitHub releases or local components and own one local Docker container."""
 
 import io
 import json
+import os
 import re
 import secrets
 import shutil
@@ -40,9 +41,47 @@ def extract(data, components, domain):
                 dest.parent.mkdir(parents=True, exist_ok=True)
                 with archive.open(item) as src, dest.open("xb") as out:
                     shutil.copyfileobj(src, out)
-        manifest = json.loads((target / "manifest.json").read_bytes())
-        if manifest["domain"] != domain or not (target / "__init__.py").is_file():
-            raise ValueError("invalid component")
+        validate_component(target, domain)
+    except BaseException:
+        shutil.rmtree(target)
+        raise
+
+
+def validate_component(target, domain):
+    manifest = json.loads((target / "manifest.json").read_bytes())
+    if manifest["domain"] != domain or not (target / "__init__.py").is_file():
+        raise ValueError("invalid component")
+
+
+def stage_local(repo_root, components, domain, env_file=None):
+    """Snapshot just the selected component. No checkout or dotenv mount."""
+    source = repo_root / "custom_components" / domain
+    target = components / domain
+    if source.parent.is_symlink() or source.is_symlink() or not source.is_dir():
+        raise ValueError("invalid local source")
+
+    private_path = env_file.resolve() if env_file else None
+
+    def ignore(directory, names):
+        if any((Path(directory) / name).is_symlink() for name in names):
+            raise ValueError("local component contains a symlink")
+        return {name for name in names if name.startswith(".")
+                or name == "__pycache__" or name.endswith((".pyc", ".pyo", ".env"))
+                or name in ("secrets.yaml", "secrets.yml")
+                or (private_path and (Path(directory) / name).resolve() == private_path)}
+
+    def copy_file(src, dst):
+        if not stat.S_ISREG(os.lstat(src).st_mode):
+            raise ValueError("unsupported local file")
+        return shutil.copyfile(src, dst)
+
+    target.mkdir()
+    try:
+        shutil.copytree(source, target, dirs_exist_ok=True, ignore=ignore,
+                        symlinks=True, copy_function=copy_file)
+        if any(path.is_symlink() for path in target.rglob("*")):
+            raise ValueError("local component contains a symlink")
+        validate_component(target, domain)
     except BaseException:
         shutil.rmtree(target)
         raise
@@ -58,6 +97,9 @@ def download(url, limit):
 
 
 def install(repo, spec, components):
+    if "local_path" in spec:
+        stage_local(spec["local_path"], components, spec["domain"], spec.get("env_file"))
+        return "local"
     version = spec["version"]
     if version == "latest":
         info = download(f"https://api.github.com/repos/{repo}/releases/latest", 1024 * 1024)
