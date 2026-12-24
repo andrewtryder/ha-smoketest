@@ -5,6 +5,9 @@ homeassistant:
   timezone: America/New_York
   startup_timeout_seconds: 180
 runner:
+  # Optional. Use <env_root>/<repository>/.env for this collection.
+  # Override a single entry with env_file or disable lookup with env_file: false.
+  env_root: ~/code
   timeout_seconds: 180
   fail_on_skipped: true
   results_dir: ./smoketest-results
@@ -43,7 +46,6 @@ integrations:
   # Opt in individually after reviewing each service and account.
   andrewtryder/ha-ecowater-cloud:
     enabled: false
-    env_file: ../ha-ecowater-cloud/.env
     # Do not poll an account concurrently with another HA instance.
     domain: ecowater_cloud
     setup: flow
@@ -57,7 +59,6 @@ integrations:
 
   andrewtryder/ha-herohealth:
     enabled: false
-    env_file: ../ha-herohealth/.env
     domain: hero_health
     expect:
       min_entities: 1
@@ -73,7 +74,6 @@ integrations:
 
   andrewtryder/ha-iguardstove:
     enabled: false
-    env_file: ../ha-iguardstove/.env
     domain: iguardstove
     setup: flow
     flow_steps:
@@ -85,7 +85,6 @@ integrations:
 
   andrewtryder/ha-smart-oil-gauge:
     enabled: false
-    env_file: ../ha-smart-oil-gauge/.env
     domain: smart_oil_gauge
     setup: flow
     flow_steps:
@@ -98,7 +97,6 @@ integrations:
 
   andrewtryder/ha-sunsethue:
     enabled: false
-    env_file: ../ha-sunsethue/.env
     domain: sunsethue
     setup: flow
     flow_steps:
@@ -114,7 +112,6 @@ integrations:
 
   andrewtryder/ha-voipms:
     enabled: false
-    env_file: ../ha-voipms/.env
     domain: voipms
     setup: flow
     flow_steps:
@@ -135,7 +132,6 @@ integrations:
 
   andrewtryder/ha-xfinity:
     enabled: false
-    env_file: ../ha-xfinity/.env
     domain: xfinity
     setup: flow
     # Prefer a fresh browserless login over seeding a refresh token: Xfinity returns a new

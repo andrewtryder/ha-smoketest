@@ -52,11 +52,12 @@ integrations:
             (root / "demo/.env").write_text("DEMO_READING=42\n")
             path = root / "config.yaml"
             path.write_text("""version: 1
+runner:
+  env_root: .
 integrations:
   local/demo:
     domain: smoke_demo
     local_path: demo
-    env_file: demo/.env
     flow_steps:
       - step: user
         value: ${DEMO_READING}

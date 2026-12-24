@@ -117,3 +117,61 @@ integrations:
         self.path.write_text(self.path.read_text().replace("    local_path:", "    version: v1\n    local_path:"))
         with self.assertRaises(config.Invalid):
             config.load(self.path)
+
+    def auto_config(self):
+        text = self.path.read_text().replace("    env_file: ../demo/.env\n", "")
+        text = text.replace("    env_file: ../second/.env\n", "")
+        text = text.replace("version: 1", "version: 1\nrunner:\n  env_root: ~/code")
+        self.path.write_text(text)
+        os.environ["HOME"] = str(self.root)
+        for name in ("demo", "second", "unlisted"):
+            repo = self.root / "code" / name
+            repo.mkdir(parents=True)
+            (repo / ".env").write_text(f"DEMO_PASS={name}-value\n")
+        return self.root / "code"
+
+    def test_root_sweep_is_scoped_and_offline(self):
+        root = self.auto_config()
+        (root / "unlisted/.env").write_bytes(b"invalid\xff")
+        cfg = config.load(self.path, include_disabled=True)
+        entries = cfg["integrations"]
+        self.assertEqual(config.environment(entries["example/demo"]), {"DEMO_PASS": "demo-value"})
+        self.assertEqual(config.environment(entries["example/second"]), {"DEMO_PASS": "second-value"})
+        with redirect_stdout(io.StringIO()) as out:
+            self.assertEqual(cli.main(["check-env", "--config", str(self.path), "--include-disabled"]), 0)
+        self.assertNotIn("-value", out.getvalue())
+        self.assertNotIn("unlisted", out.getvalue())
+        self.assertNotIn("DEMO_PASS", os.environ)
+
+    def test_root_overrides(self):
+        self.auto_config()
+        spec = config.load(self.path, env_root=str(self.root))["integrations"]["example/demo"]
+        self.assertIn("literal", config.environment(spec)["DEMO_PASS"])
+        template = self.path.read_text()
+        for path in ("../demo/.env", "false"):
+            self.path.write_text(template.replace("    domain: demo", f"    domain: demo\n    env_file: {path}"))
+            entry = config.load(self.path)["integrations"]["example/demo"]
+            if path == "false":
+                self.assertEqual(config.environment(entry), {})
+            else:
+                self.assertIn("literal", config.environment(entry)["DEMO_PASS"])
+
+    def test_implicit_symlinks_are_rejected(self):
+        root = self.auto_config()
+        env = root / "demo/.env"
+        env.unlink()
+        env.symlink_to(root / "second/.env")
+        with self.assertRaises(config.Invalid):
+            config.environment(config.load(self.path)["integrations"]["example/demo"])
+
+    def test_same_folder_requires_explicit_choice(self):
+        self.auto_config()
+        self.path.write_text(self.path.read_text().replace("example/second:", "another/demo:"))
+        with self.assertRaises(config.Invalid):
+            config.load(self.path, include_disabled=True)
+
+    def test_default_does_not_search(self):
+        self.auto_config()
+        self.path.write_text(self.path.read_text().replace("runner:\n  env_root: ~/code\n", ""))
+        spec = config.load(self.path)["integrations"]["example/demo"]
+        self.assertEqual(config.environment(spec), {})

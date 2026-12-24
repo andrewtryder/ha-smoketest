@@ -132,13 +132,16 @@ def main(argv=None):
     parser.add_argument("command", choices=("validate", "check-env", "run"))
     parser.add_argument("--config", type=Path, default=Path("smoketest.yaml"))
     parser.add_argument("--only", metavar="OWNER/REPO")
+    parser.add_argument("--env-root", metavar="DIR",
+                        help="look up DIR/<repository>/.env for configured integrations")
     parser.add_argument("--include-disabled", action="store_true",
                         help="check-env only: inspect disabled entries without running them")
     args = parser.parse_args(argv)
     if args.include_disabled and args.command != "check-env":
         parser.error("--include-disabled is only for check-env")
     try:
-        cfg = load(args.config, args.only, include_disabled=args.include_disabled)
+        cfg = load(args.config, args.only, include_disabled=args.include_disabled,
+                   env_root=args.env_root)
         if args.command == "check-env":
             return check_env(cfg)
     except Invalid as exc:

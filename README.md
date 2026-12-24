@@ -42,9 +42,19 @@ repository. Never put passwords on the command line.
 
 ## Use existing local checkouts and .env files
 
-With sibling repositories under `~/code`, put your private `smoketest.yaml`
-in `~/code/ha-smoketest`. Start with the collection if you haven't created a
-config yet. These commands leave any existing local config intact.
+Use one directory for your checkouts. The [collection](examples/collection.yaml)
+sets `runner.env_root: ~/code`. For `owner/example`, this looks up
+`~/code/example/.env` only when the entry needs a variable. It never searches
+unlisted repositories or combines the files. Review your config before using it.
+To check the collection directly, without changing your private configuration:
+
+```sh
+.venv/bin/ha-smoketest check-env --config examples/collection.yaml --include-disabled --env-root ~/code
+```
+
+To use your own repos, copy the collection if you do not already have a config.
+Edit the repository keys, domains, steps and `${NAME}` placeholders to match your
+integrations. The following commands preserve an existing config.
 
 ```sh
 test -e smoketest.yaml || cp examples/collection.yaml smoketest.yaml
@@ -58,9 +68,21 @@ starts no containers and does not authenticate with vendors. By default it
 checks only enabled entries. Use `--only owner/repo` to narrow it down.
 `--include-disabled` applies only to this offline check.
 
-Each integration can independently specify its credential file and its
-source. Paths are relative to the YAML file. For example, a local config
-could contain this entry under `integrations`.
+The small starter config has no automatic file lookup. To enable the same
+behavior for any collection, add this setting to the existing `runner` block.
+
+```yaml
+runner:
+  env_root: ~/code
+```
+
+The command-line `--env-root` overrides this directory for one invocation.
+An explicit `env_file` on an integration overrides either root. Paths in YAML
+are relative to the config, while CLI paths are relative to the current
+directory. Both support `~`. Automatic lookup rejects symlinks and ambiguous
+repository names. If you have two owners with the same repository name,
+assign explicit paths. For example, a private config can include this entry
+under `integrations`.
 
 ```yaml
   owner/example:
@@ -79,10 +101,11 @@ could contain this entry under `integrations`.
   `version` for this entry. Symlinks are rejected, and dotfiles, bytecode,
   the configured env file and standard HA secrets files are excluded. Keep
   other private files outside the component directory.
-- Omit `env_file` to use only exported environment variables. To use a shared
-  file in this checkout, set `env_file: .env` on each relevant entry. No files
-  are discovered automatically. Match placeholders to existing variable names
-  in your private YAML. Exported variables take precedence, even when empty.
+- Use `env_file: false` for exported variables only, or `env_file: .env` for
+  a file beside the config. Match placeholders to existing variable names.
+  Exported variables take precedence, even when empty. Missing required
+  values are reported by name. An offline check cannot tell whether the
+  vendor will accept a login.
 - The runner parses dotenv files without shell execution or variable
   interpolation. It does not export the parsed values. Only requested fields
   are sent to the disposable HA instance. All installed integrations share

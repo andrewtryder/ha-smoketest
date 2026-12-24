@@ -64,7 +64,16 @@ def validate_step(step, domain):
         check(step.get("manage_webhook") is False, "voipms requires manage_webhook: false")
 
 
-def load(path: Path, only=None, *, include_disabled=False):
+def local_path(value, base, field):
+    check(isinstance(value, str) and value.strip() and "\0" not in value,
+          f"invalid {field}")
+    try:
+        return base / Path(value).expanduser()
+    except RuntimeError as exc:
+        raise Invalid(f"cannot expand {field}") from exc
+
+
+def load(path: Path, only=None, *, include_disabled=False, env_root=None):
     try:
         cfg = yaml.load(path.read_text(encoding="utf-8"), Loader=Loader)
     except (OSError, UnicodeError, yaml.YAMLError) as exc:
@@ -80,7 +89,13 @@ def load(path: Path, only=None, *, include_disabled=False):
     except (ValueError, TypeError, ZoneInfoNotFoundError) as exc:
         raise Invalid("invalid timezone") from exc
     runner = cfg.setdefault("runner", {})
-    fields(runner, "timeout_seconds fail_on_skipped results_dir", "runner")
+    fields(runner, "timeout_seconds fail_on_skipped results_dir env_root", "runner")
+    base = path.resolve().parent
+    if env_root is not None:
+        env_root = local_path(env_root, Path.cwd(), "--env-root")
+    elif "env_root" in runner:
+        env_root = local_path(runner["env_root"], base, "runner.env_root")
+    inferred = set()
     check(number(runner.setdefault("timeout_seconds", 180)), "invalid integration timeout")
     check(type(runner.setdefault("fail_on_skipped", True)) is bool, "invalid skip policy")
     check(isinstance(runner.setdefault("results_dir", "smoketest-results"), str)
@@ -97,16 +112,23 @@ def load(path: Path, only=None, *, include_disabled=False):
         check(matches(NAME, domain) and domain not in domains, "invalid or duplicate domain")
         domains.add(domain)
         check(type(spec.get("enabled", True)) is bool, "enabled must be a boolean")
-        for field in ("env_file", "local_path"):
-            if field in spec:
-                value = spec[field]
-                check(isinstance(value, str) and value.strip() and "\0" not in value,
-                      f"invalid {field}")
-                spec[field] = path.resolve().parent / value
+        check(spec.setdefault("setup", "flow") in ("flow", "install_only"), "unsupported setup")
+        if "local_path" in spec:
+            spec["local_path"] = local_path(spec["local_path"], base, "local_path")
+        if spec.get("env_file") is False:
+            del spec["env_file"]
+        elif "env_file" in spec:
+            spec["env_file"] = local_path(spec["env_file"], base, "env_file")
+        elif env_root is not None and spec["setup"] == "flow":
+            folder = repo.split("/")[1]
+            check(folder.casefold() not in inferred,
+                  "duplicate checkout name under env_root, specify env_file explicitly")
+            inferred.add(folder.casefold())
+            spec["env_file"] = env_root / folder / ".env"
+            spec["_inferred_env"] = True
         check("local_path" not in spec or "version" not in spec,
               "choose local_path or a release version")
         check(matches(TAG, spec.setdefault("version", "latest")), "invalid release tag")
-        check(spec.setdefault("setup", "flow") in ("flow", "install_only"), "unsupported setup")
         steps = spec.setdefault("flow_steps", [])
         check(isinstance(steps, list), "expected list of steps")
         seen = set()
@@ -150,7 +172,13 @@ def environment(spec):
     values = {key: os.environ[key] for key in names if key in os.environ}
     if "env_file" in spec and names - values.keys():
         try:
-            with spec["env_file"].open(encoding="utf-8-sig") as stream:
+            path = spec["env_file"]
+            if spec.get("_inferred_env"):
+                check(not path.parent.is_symlink() and not path.is_symlink(),
+                      "automatic env lookup cannot follow symlinks")
+            if path.exists() and not path.is_file():
+                raise Invalid("env_file must be a regular file")
+            with path.open(encoding="utf-8-sig") as stream:
                 local = dotenv_values(stream=stream, interpolate=False)
         except FileNotFoundError:
             local = {}
