@@ -135,7 +135,15 @@ TEST_DOCKER=1 .venv/bin/python -m unittest discover -s tests -p test_docker.py -
 
 The first command uses synthetic credentials and local HTTP and WebSocket
 servers. The second pulls the official HA image and loads a bundled fixture
-without contacting a vendor account. Please include the HA version, integration
+without contacting a vendor account.
+
+To try the two public integrations from a hosted runner, choose **Actions →
+Tests → Run workflow** on GitHub. Manual runs include the live examples.
+Pushes and pull requests use only the bundled fixture and local tests.
+The live examples can fail if a provider blocks the runner or the current
+day’s feed has not yet been published.
+
+Please include the HA version, integration
 tag and sanitized failure reason in bug reports.
 
 ## License
