@@ -1,0 +1,9 @@
+{
+  "domain": "smoke_demo",
+  "name": "Smoke Demo",
+  "codeowners": [],
+  "config_flow": true,
+  "documentation": "https://github.com/andrewtryder/ha-smoketest",
+  "iot_class": "local_polling",
+  "version": "1.0.0"
+}

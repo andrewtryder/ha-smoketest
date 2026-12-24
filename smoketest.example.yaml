@@ -1,0 +1,41 @@
+# Copy to smoketest.yaml. Paths are relative to that file.
+version: 1
+homeassistant:
+  version: stable
+  timezone: America/New_York
+  startup_timeout_seconds: 180
+runner:
+  timeout_seconds: 180
+  fail_on_skipped: true
+  results_dir: ./smoketest-results
+
+integrations:
+  andrewtryder/ha-usccb-daily-readings:
+    domain: usccb_daily_readings
+    setup: flow
+    flow_steps:
+      - step: user
+        expose_full_text: false
+    expect:
+      min_entities: 1
+      entity_ids: [sensor.usccb_daily_readings_gospel]
+
+  andrewtryder/ha-eversource:
+    domain: eversource_rates
+    setup: flow
+    # NH Rate R skips both optional steps.
+    # Steps marked optional are submitted only if the flow actually shows that step.
+    # The literal choices below are examples; set them to the territory/rate you use.
+    flow_steps:
+      - step: user
+        territory: nh
+      - step: rate_class
+        rate_class: r   # NH "Residential Rate R"; NH has no supply_plan step
+      - step: supply_plan
+        optional: true   # only for territories that offer supply plans (e.g. MA)
+        supply_plan: ${HA_EVERSOURCE_SUPPLY_PLAN}
+      - step: service_area
+        optional: true
+        service_area: ${HA_EVERSOURCE_SERVICE_AREA}
+    expect:
+      min_entities: 3

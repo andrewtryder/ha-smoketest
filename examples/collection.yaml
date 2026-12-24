@@ -1,0 +1,147 @@
+# Copy to smoketest.yaml. Paths are relative to that file.
+version: 1
+homeassistant:
+  version: stable
+  timezone: America/New_York
+  startup_timeout_seconds: 180
+runner:
+  timeout_seconds: 180
+  fail_on_skipped: true
+  results_dir: ./smoketest-results
+
+integrations:
+  andrewtryder/ha-usccb-daily-readings:
+    domain: usccb_daily_readings
+    setup: flow
+    flow_steps:
+      - step: user
+        expose_full_text: false
+    expect:
+      min_entities: 1
+      entity_ids: [sensor.usccb_daily_readings_gospel]
+
+  andrewtryder/ha-eversource:
+    domain: eversource_rates
+    setup: flow
+    # NH Rate R skips both optional steps.
+    # Steps marked optional are submitted only if the flow actually shows that step.
+    # The literal choices below are examples; set them to the territory/rate you use.
+    flow_steps:
+      - step: user
+        territory: nh
+      - step: rate_class
+        rate_class: r   # NH "Residential Rate R"; NH has no supply_plan step
+      - step: supply_plan
+        optional: true   # only for territories that offer supply plans (e.g. MA)
+        supply_plan: ${HA_EVERSOURCE_SUPPLY_PLAN}
+      - step: service_area
+        optional: true
+        service_area: ${HA_EVERSOURCE_SERVICE_AREA}
+    expect:
+      min_entities: 3
+
+  # Opt in individually after reviewing each service and account.
+  andrewtryder/ha-ecowater-cloud:
+    enabled: false
+    # Do not poll an account concurrently with another HA instance.
+    domain: ecowater_cloud
+    setup: flow
+    flow_steps:
+      - step: user
+        username: ${HA_ECOWATER_USERNAME}
+        password: ${HA_ECOWATER_PASSWORD}
+        region: us
+    expect:
+      min_entities: 1
+
+  andrewtryder/ha-herohealth:
+    enabled: false
+    domain: hero_health
+    expect:
+      min_entities: 1
+    setup: flow
+    flow_steps:
+      - step: user
+        email: ${HA_HEROHEALTH_EMAIL}
+        password: ${HA_HEROHEALTH_PASSWORD}
+      # Only shown when the login finds more than one account.
+      - step: account
+        optional: true
+        account_id: ${HA_HEROHEALTH_ACCOUNT_ID}
+
+  andrewtryder/ha-iguardstove:
+    enabled: false
+    domain: iguardstove
+    setup: flow
+    flow_steps:
+      - step: user
+        username: ${HA_IGUARDSTOVE_USERNAME}
+        password: ${HA_IGUARDSTOVE_PASSWORD}
+    expect:
+      min_entities: 1
+
+  andrewtryder/ha-smart-oil-gauge:
+    enabled: false
+    domain: smart_oil_gauge
+    setup: flow
+    flow_steps:
+      - step: user
+        username: ${HA_SMART_OIL_GAUGE_USERNAME}
+        password: ${HA_SMART_OIL_GAUGE_PASSWORD}
+        update_interval_hours: 6
+    expect:
+      min_entities: 1
+
+  andrewtryder/ha-sunsethue:
+    enabled: false
+    domain: sunsethue
+    setup: flow
+    flow_steps:
+      - step: user
+        location_name: ${HA_SUNSETHUE_LOCATION_NAME}
+        api_key: ${HA_SUNSETHUE_API_KEY}
+        latitude: ${HA_SUNSETHUE_LATITUDE}
+        longitude: ${HA_SUNSETHUE_LONGITUDE}
+        time_zone: America/New_York
+        forecast_start_offset: "0"
+    expect:
+      min_entities: 1
+
+  andrewtryder/ha-voipms:
+    enabled: false
+    domain: voipms
+    setup: flow
+    flow_steps:
+      - step: user
+        username: ${HA_VOIPMS_USERNAME}
+        password: ${HA_VOIPMS_PASSWORD}
+        default_did: ${HA_VOIPMS_DEFAULT_DID}
+        # REQUIRED for testing: the default (true) lets the integration manage the DID's
+        # SMS webhook, which would repoint SMS delivery away from your home HA.
+        manage_webhook: false
+    expect:
+      min_entities: 1
+
+  andrewtryder/ha-ebay:
+    enabled: false
+    domain: ebay
+    setup: install_only  # Interactive OAuth setup is outside this version.
+
+  andrewtryder/ha-xfinity:
+    enabled: false
+    domain: xfinity
+    setup: flow
+    # Prefer a fresh browserless login over seeding a refresh token: Xfinity returns a new
+    # refresh token when one is used, so copying the home HA token could log the home HA out.
+    # A fresh login creates its own session; whether Xfinity allows concurrent sessions is unverified.
+    # Browserless is a paid third-party service.
+    flow_steps:
+      - step: user
+        menu: browserless
+      - step: browserless
+        address: ${HA_XFINITY_ADDRESS}
+        username: ${HA_XFINITY_USERNAME}
+        password: ${HA_XFINITY_PASSWORD}
+        browserless_api_key: ${HA_XFINITY_BROWSERLESS_API_KEY}
+    expect:
+      min_entities: 1
