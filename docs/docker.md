@@ -114,8 +114,8 @@ not automatically visible to the runner. Compose reads its own project .env
 for interpolation. It does not forward arbitrary variables to the service.
 
 Keep credentials out of build arguments, image layers and checked-in YAML.
-All integrations selected in a run share one HA instance and can read its
-configuration. Isolate sensitive accounts with `--only`. See the
+Integrations share an HA instance and can read its configuration by default.
+Use `run --isolate` for separate instances or `--only` to select one. See the
 [configuration guide](configuration.md) for setup side effects and opt-ins.
 
 ## Schedule on a server

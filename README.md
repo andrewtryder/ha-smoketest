@@ -17,26 +17,52 @@ build notifications in your CI service or [connect your monitoring](docs/monitor
 
 [Documentation](https://github.com/andrewtryder/ha-smoketest/tree/main/docs) · [Examples](examples/) · [Releases](https://github.com/andrewtryder/ha-smoketest/releases)
 
-## What can I do with it?
+## Test your HACS integration
 
-- Check a new Home Assistant release against several custom integrations.
-- Test a local checkout before publishing a release.
-- Schedule daily checks and optionally send numeric results to a dashboard.
+From your integration’s checkout, use Python 3.11+ and a local Docker engine.
+The examples below target v0.4.0. For an unreleased checkout, install from
+the path to that checkout instead of the tag.
+
+```sh
+pipx install git+https://github.com/andrewtryder/ha-smoketest.git@v0.4.0
+ha-smoketest check
+```
+
+The runner finds `custom_components/<domain>/manifest.json`, installs its
+requirements inside Home Assistant and imports the package, config flow
+and detected platforms. **PLATFORM_OK** confirms those imports. This check
+needs no YAML or vendor login and leaves setup and entity checks for
+[configured runs](#test-your-own-integrations). Only test trusted code.
+
+```sh
+ha-smoketest check --ha stable --ha beta
+ha-smoketest check --github andrewtryder/ha-eversource
+```
+
+[Add the GitHub Action to your repo](docs/developers.md#github-actions) ·
+[Run with just Docker](docs/developers.md#docker) ·
+[Read the results](docs/results.md)
 
 ## Start with your own integrations
 
-From v0.3.0, you can create a standalone project without forking this repo.
-Use the GitHub repository and the `domain` from each integration’s
-`custom_components/<domain>/manifest.json`. Replace these examples with yours.
+To run scheduled checks, create a standalone project with one or more
+public repositories. The runner discovers each domain from the latest
+release. Supply `OWNER/REPO=DOMAIN` for offline generation.
+
+```sh
+ha-smoketest init andrewtryder/ha-eversource andrewtryder/ha-ebay
+```
+
+With Docker alone, run the following from a directory where you want
+to create `ha-checks/`. This command needs no Docker socket mount.
 
 ```sh
 docker run --rm --user "$(id -u):$(id -g)" -v "$PWD:/out" \
-  ghcr.io/andrewtryder/ha-smoketest:v0.3.0 init --output /out/ha-checks \
-  andrewtryder/ha-eversource=eversource_rates andrewtryder/ha-ebay=ebay
+  ghcr.io/andrewtryder/ha-smoketest:v0.4.0 init --output /out/ha-checks \
+  andrewtryder/ha-eversource andrewtryder/ha-ebay
 ```
 
-Generation is offline once you have the image. Review `ha-checks/checks.yaml`
-and choose where to run it.
+Review `ha-checks/checks.yaml` and choose where to run it.
 
 | Where | Next step |
 | --- | --- |
@@ -121,8 +147,9 @@ names offline with the Python CLI or [mount individual files in Compose](docs/do
 .venv/bin/ha-smoketest check-env --include-disabled --env-root ~/code
 ```
 
-All integrations in one run share Home Assistant. Use trusted code and separate
-runs for sensitive accounts. Setup can change vendor settings or sessions.
+By default, integrations share Home Assistant. Use `run --isolate` for a fresh
+instance per integration. Use trusted code and separate jobs for sensitive
+accounts. Setup can change vendor settings or sessions.
 Read [how credentials and local paths work](docs/configuration.md) first.
 
 ## Optional monitoring

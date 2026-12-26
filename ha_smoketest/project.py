@@ -1,4 +1,4 @@
-"""Create a standalone, credential-free project without querying GitHub."""
+"""Create a standalone, credential-free project from GitHub releases or explicit domains."""
 
 import argparse
 from importlib import metadata, resources
@@ -10,6 +10,7 @@ import sys
 import yaml
 
 from .config import Invalid, load
+from .discovery import discover_entry
 
 
 def release_tag():
@@ -30,7 +31,10 @@ def create(output, entries):
     for entry in entries:
         repo, sep, value = entry.partition("=")
         domain, pinned, tag = value.partition("@")
-        if not sep or not domain or (pinned and not tag):
+        if not sep:
+            repo, domain, tag = discover_entry(entry)
+            pinned = tag != "latest"
+        if not domain or (pinned and not tag):
             raise Invalid("expected OWNER/REPO=DOMAIN or OWNER/REPO=DOMAIN@TAG")
         if repo.casefold() in seen:
             raise Invalid("duplicate repository")
@@ -65,7 +69,8 @@ def create(output, entries):
 
 def main(argv):
     parser = argparse.ArgumentParser(prog="ha-smoketest init", description=__doc__)
-    parser.add_argument("entries", nargs="+", metavar="OWNER/REPO=DOMAIN[@TAG]")
+    parser.add_argument("entries", nargs="+", metavar="OWNER/REPO[=DOMAIN][@TAG]",
+                        help="omit =DOMAIN to discover it online, supply it to stay offline")
     parser.add_argument("--output", type=Path, default=Path("ha-checks"), help="new directory (default ha-checks)")
     args = parser.parse_args(argv)
     try:

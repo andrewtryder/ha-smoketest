@@ -118,6 +118,24 @@ def download(url, limit):
         return data
 
 
+def release_archive(repo, version):
+    if version == "latest":
+        info = download(
+            f"https://api.github.com/repos/{repo}/releases/latest", 1024 * 1024
+        )
+        version = json.loads(info)["tag_name"]
+        if not isinstance(version, str) or not re.fullmatch(TAG, version):
+            raise Failure(
+                "download_failure",
+                "Invalid release tag",
+                "Unsupported release tag in GitHub response",
+            )
+    data = download(
+        f"https://codeload.github.com/{repo}/zip/refs/tags/{version}", LIMIT
+    )
+    return version, data
+
+
 def install(repo, spec, components):
     if "local_path" in spec:
         try:
@@ -142,24 +160,10 @@ def install(repo, spec, components):
                 "Invalid local component",
                 "invalid local component",
             ) from exc
-        return "local"
+        return spec.get("_source_release", "local")
 
-    version = spec["version"]
     try:
-        if version == "latest":
-            info = download(
-                f"https://api.github.com/repos/{repo}/releases/latest", 1024 * 1024
-            )
-            version = json.loads(info)["tag_name"]
-            if not isinstance(version, str) or not re.fullmatch(TAG, version):
-                raise Failure(
-                    "download_failure",
-                    "Invalid release tag",
-                    "Unsupported release tag in GitHub response",
-                )
-        data = download(
-            f"https://codeload.github.com/{repo}/zip/refs/tags/{version}", LIMIT
-        )
+        version, data = release_archive(repo, spec["version"])
         extract(data, components, spec["domain"])
     except Failure:
         raise

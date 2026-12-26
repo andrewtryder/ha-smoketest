@@ -1,0 +1,36 @@
+name: Home Assistant integration smoke test
+description: Check the current custom integration in a disposable Home Assistant container
+inputs:
+  path:
+    description: Repository root containing custom_components
+    default: "."
+  domain:
+    description: Component domain to select in a multi-integration checkout
+    default: ""
+  ha:
+    description: Home Assistant image tag
+    default: stable
+outputs:
+  summary:
+    description: Absolute path to the JSON report on the runner
+    value: ${{ steps.check.outputs.summary }}
+runs:
+  using: composite
+  steps:
+    - id: check
+      shell: bash
+      env:
+        CHECK_PATH: ${{ inputs.path }}
+        CHECK_DOMAIN: ${{ inputs.domain }}
+        HA_VERSION: ${{ inputs.ha }}
+      run: |
+        set -euo pipefail
+        work=$(mktemp -d "$RUNNER_TEMP/ha-smoketest.XXXXXXXX")
+        echo "summary=$work/results/summary.json" >> "$GITHUB_OUTPUT"
+        python3 -I -m venv "$work/venv"
+        "$work/venv/bin/python" -I -m pip install --disable-pip-version-check "$GITHUB_ACTION_PATH"
+        args=(--ha "$HA_VERSION" --results-dir "$work/results")
+        if [[ -n "$CHECK_DOMAIN" ]]; then
+          args+=(--domain "$CHECK_DOMAIN")
+        fi
+        "$work/venv/bin/ha-smoketest" check "${args[@]}" -- "$CHECK_PATH"

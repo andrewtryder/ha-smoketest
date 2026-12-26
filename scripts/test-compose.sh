@@ -38,6 +38,19 @@ row, = report["results"]
 assert row["domain"] == "smoke_demo" and row["entities"]["healthy"] == 1
 print("Compose fixture passed on Home Assistant", report["homeassistant_version"])
 PY
+# Run the configuration-free command in the packaged runner. No checkout config mount needed.
+docker run --rm -v /var/run/docker.sock:/var/run/docker.sock \
+  -v "$tmp/demo/custom_components:/work/custom_components:ro" \
+  -v "$tmp/results:/results" "$COMPOSE_PROJECT_NAME-smoke" check
+python3 - "$tmp/results/summary.json" <<'PYTHON'
+import json
+import sys
+from pathlib import Path
+
+row, = json.loads(Path(sys.argv[1]).read_text())["results"]
+assert row["status"] == "PLATFORM_OK" and row["domain"] == "smoke_demo"
+PYTHON
+
 # Validate exit propagation for a bad configuration without pulling HA again.
 echo 'version: 0' > "$HA_SMOKETEST_CONFIG"
 rc=0

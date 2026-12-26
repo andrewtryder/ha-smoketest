@@ -37,6 +37,20 @@ jobs:
           python-version: "3.13"
       - run: python -m pip install .
       - run: TEST_DOCKER=1 python -m unittest discover -s tests -p test_docker.py -v
+      - name: Prepare a HACS checkout
+        run: |
+          mkdir -p "$RUNNER_TEMP/demo/custom_components"
+          cp -R tests/fixtures/smoke_demo "$RUNNER_TEMP/demo/custom_components/"
+      - name: Test the reusable action against the checkout
+        uses: ./
+        id: smoke
+        with:
+          path: ${{ runner.temp }}/demo
+      - name: Verify discovered platform coverage
+        env:
+          REPORT: ${{ steps.smoke.outputs.summary }}
+        run: |
+          jq -e '.results[0] | .status == "PLATFORM_OK" and .diagnostics.modules == ["config_flow","sensor"]' "$REPORT"
       - name: Test the packaged runner with Docker Compose
         run: bash scripts/test-compose.sh
       - name: Run the two public examples on manual dispatch

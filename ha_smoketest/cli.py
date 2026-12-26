@@ -11,7 +11,7 @@ from pathlib import Path
 from urllib.error import HTTPError
 
 from . import reporting, runtime
-from .config import Invalid, Missing, environment, load, variables
+from .config import TAG, Invalid, Missing, environment, load, matches, variables
 from .homeassistant import Failure, HomeAssistant
 
 
@@ -183,7 +183,8 @@ def save(report, folder):
     return reporting.save_summary(report, folder)
 
 
-def run(cfg, base, *, prometheus_file=None, env_override=None, partial=False):
+def run(cfg, base, *, prometheus_file=None, env_override=None, partial=False,
+        isolate=False, propagate_interrupt=False):
     started_at = reporting.utc_now()
     start_mono = time.monotonic()
     env_label = reporting.detect_environment(
@@ -191,9 +192,13 @@ def run(cfg, base, *, prometheus_file=None, env_override=None, partial=False):
     )
     report = reporting.new_report(started_at, env_label)
     report["selection"] = "partial" if partial else "full"
+    interrupted = False
     try:
-        with tempfile.TemporaryDirectory(prefix="ha-smoketest-") as directory:
-            execute(cfg, Path(directory), report)
+        groups = [{repo: spec} for repo, spec in cfg["integrations"].items()] if isolate else [cfg["integrations"]]
+        for group in groups:
+            report["phase"] = "integration staging"
+            with tempfile.TemporaryDirectory(prefix="ha-smoketest-") as directory:
+                execute({**cfg, "integrations": group}, Path(directory), report)
         report["phase"] = "complete"
     except Failure as exc:
         report["infrastructure_error"] = {
@@ -205,7 +210,8 @@ def run(cfg, base, *, prometheus_file=None, env_override=None, partial=False):
             file=sys.stderr,
         )
         code = 2
-    except (Exception, KeyboardInterrupt):
+    except (Exception, KeyboardInterrupt) as exc:
+        interrupted = isinstance(exc, KeyboardInterrupt)
         report["infrastructure_error"] = {
             "category": "infrastructure_error",
             "reason": f"Infrastructure error during {report['phase']}",
@@ -224,8 +230,12 @@ def run(cfg, base, *, prometheus_file=None, env_override=None, partial=False):
     report["exit_code"] = code
     report["status"] = "PASS" if code == 0 else ("FAIL" if code == 1 else "ERROR")
 
+    if interrupted and propagate_interrupt:
+        raise KeyboardInterrupt
     report["coverage"] = reporting.coverage(report["results"])
     for row in report["results"]:
+        if row["status"] == "FAIL":
+            row["diagnostics"]["hint"] = reporting.hint(row)
         print(reporting.format_result_block(row))
     print("Coverage (passed/selected) " + ", ".join(
         f"{level} {counts['passed']}/{counts['selected']}"
@@ -277,6 +287,9 @@ def check_env(cfg):
 
 def main(argv=None):
     argv = sys.argv[1:] if argv is None else argv
+    if argv and argv[0] == "check":
+        from . import check
+        return check.main(argv[1:])
     if argv and argv[0] == "init":
         from . import project
         return project.main(argv[1:])
@@ -284,8 +297,10 @@ def main(argv=None):
         from . import export
         return export.main(argv[1:])
     parser = argparse.ArgumentParser(prog="ha-smoketest", description=__doc__)
-    parser.add_argument("command", choices=("init", "validate", "check-env", "run", "export"),
-                        help="Use init --help to create a project or export --help for offline exports")
+    parser.add_argument("command", choices=("check", "init", "validate", "check-env", "run", "export"),
+                        help="Start with check in an integration checkout or init to create a monitoring project")
+    parser.add_argument("--isolate", action="store_true", help="run each integration in its own HA container")
+    parser.add_argument("--ha", metavar="TAG", help="run only: override the configured HA version")
     parser.add_argument("--results-dir", type=Path, help="override results_dir for this run")
     parser.add_argument("--config", type=Path, default=Path("smoketest.yaml"))
     parser.add_argument("--only", metavar="OWNER/REPO")
@@ -311,8 +326,12 @@ def main(argv=None):
         help="run only: override execution environment label (local, circleci, github_actions)",
     )
     args = parser.parse_args(argv)
-    if args.command in ("init", "export"):
+    if args.command in ("check", "init", "export"):
         parser.error(f"put {args.command} first, followed by its options")
+    if (args.isolate or args.ha is not None) and args.command != "run":
+        parser.error("--isolate and --ha are only for run")
+    if args.ha is not None and not matches(TAG, args.ha):
+        parser.error("invalid Home Assistant image tag")
     if args.results_dir is not None and args.command != "run":
         parser.error("--results-dir is only for run")
     if args.include_disabled and args.command != "check-env":
@@ -338,6 +357,8 @@ def main(argv=None):
     if args.command == "validate":
         print(f"Valid configuration ({len(cfg['integrations'])} enabled)")
         return 0
+    if args.ha is not None:
+        cfg["homeassistant"]["version"] = args.ha
     if args.results_dir is not None:
         cfg["runner"]["results_dir"] = str(args.results_dir.resolve())
     previous = signal.signal(signal.SIGTERM, interrupt)
@@ -348,6 +369,7 @@ def main(argv=None):
             prometheus_file=args.prometheus_file,
             env_override=args.environment,
             partial=bool(args.only),
+            isolate=args.isolate,
         )
     finally:
         signal.signal(signal.SIGTERM, previous)
