@@ -1,5 +1,12 @@
 # Changelog
 
+## [0.4.0](https://github.com/andrewtryder/ha-smoketest/compare/v0.3.0...v0.4.0) (2026-12-26)
+
+
+### Features
+
+* check HACS integrations from a checkout or GitHub release ([#10](https://github.com/andrewtryder/ha-smoketest/issues/10)) ([7f3b7c4](https://github.com/andrewtryder/ha-smoketest/commit/7f3b7c4c618d7f8b204c19f9480903f3ab3b180c))
+
 ## [0.3.0](https://github.com/andrewtryder/ha-smoketest/compare/v0.2.0...v0.3.0) (2026-12-26)
 
 
