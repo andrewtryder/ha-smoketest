@@ -7,9 +7,12 @@ or permanent Home Assistant instance is required.
 
 ## Create a project
 
-Find the domain in each release under `custom_components/<domain>/manifest.json`.
-Repository names and domains can differ. Supply one or more
-`OWNER/REPO=DOMAIN` entries. Add `@TAG` to pin a release for comparison.
+Run `ha-smoketest init OWNER/REPO` to inspect the latest public GitHub release
+and discover its domain. This downloads the source archive without importing
+the integration. The plan will follow future releases. Use `OWNER/REPO@TAG`
+to inspect and pin a specific tag. For a repository with several components,
+or for offline generation, specify `OWNER/REPO=DOMAIN` or `OWNER/REPO=DOMAIN@TAG`.
+Find the domain under `custom_components/<domain>/manifest.json`.
 The integration must have a public GitHub release, or a tag when pinned.
 
 With the installed Python CLI, run
@@ -21,11 +24,10 @@ ha-smoketest init --output ha-checks \
 ```
 
 Or use the [Docker command](../README.md#start-with-your-own-integrations).
-Only the initial image download needs network access to generate the files.
+The Docker example uses online discovery. Explicit domains skip those requests.
 No Docker socket, GitHub token or vendor account is needed for generation.
 The output directory must be new. To add a check later, edit `checks.yaml`.
-The command validates the syntax. It cannot verify that a release exists
-or contains the requested domain until a run.
+With explicit domains, the first run verifies that the tag and component exist.
 
 | File | Purpose |
 | --- | --- |

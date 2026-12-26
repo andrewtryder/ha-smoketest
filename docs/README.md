@@ -7,6 +7,7 @@ Start with the [quick start](../README.md#quick-start) and choose a guide.
 
 | I want to… | Start here |
 | --- | --- |
+| Check a HACS checkout or add a GitHub Action | [Developer quick start](developers.md) |
 | Create my own CircleCI or Compose project | [Standalone setup](standalone.md) |
 | Run on a Docker server without installing Python | [Docker Compose](docker.md) |
 | Test my own releases or local changes | [Configuration, setup steps and .env files](configuration.md) |

@@ -1,18 +1,33 @@
 # Contributing
 
-Use Python 3.11+ and follow the README quick start. Use synthetic data for
-tests. Keep personal configuration and vendor credentials out of the repository.
+Use [uv](https://docs.astral.sh/uv/getting-started/installation/) with
+Python 3.11+ in the runner checkout. Use synthetic data for tests.
+Keep personal configuration and vendor credentials out of the repository.
 
 ```sh
-python scripts/check-version.py
-python -m unittest discover -s tests -v
-ha-smoketest validate --config examples/collection.yaml
-TEST_DOCKER=1 python -m unittest discover -s tests -p test_docker.py -v
+uv sync --locked
+uv run --locked python scripts/check-version.py
+uv run --locked python -m unittest discover -s tests -v
+uv run --locked ha-smoketest validate --config examples/collection.yaml
+TEST_DOCKER=1 uv run --locked python -m unittest discover -s tests -p test_docker.py -v
+bash scripts/test-compose.sh
 ```
 
-The last command requires Docker. GitHub Actions checks the Python package,
-versions and workflows. CircleCI also exercises the Docker fixture. Run
-`actionlint` and `circleci config validate` when changing CI.
+The last two commands require Docker. The Compose test uses only the bundled
+fixture and removes its project and locally built test image on exit.
+Run `actionlint` and `circleci config validate` when changing CI.
+
+### Dependency updates
+
+CI, the reusable GitHub Action and the Docker build use `uv.lock`. The
+Docker build also selects the `docker` group for time zone data. To update
+a dependency, edit its range in `pyproject.toml` if necessary, run
+`uv lock --upgrade-package NAME`, review the diff and commit the lockfile
+with the change. Run `uv lock --check` to verify it without modifying it.
+
+When updating uv itself, keep the version in the workflows, `action.yml`,
+`Dockerfile` and CircleCI in sync. Update the Linux x86_64 archive checksum
+in CircleCI from the corresponding upstream release.
 
 ## Pull requests
 
@@ -26,7 +41,7 @@ Keep the conventional title when squash merging.
 ## Releases
 
 Release Please runs on main and proposes a release PR with a changelog,
-`pyproject.toml` version and manifest. We use stable
+`pyproject.toml` version, editable project version in `uv.lock` and manifest. We use stable
 [SemVer](https://semver.org/) versions. Fixes bump patch, features bump minor,
 and breaking changes bump minor before 1.0, major after. Review the generated
 diff, validate the package, then merge to create a v-prefixed tag and GitHub

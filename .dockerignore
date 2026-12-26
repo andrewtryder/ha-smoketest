@@ -4,6 +4,7 @@
 !LICENSE
 !README.md
 !pyproject.toml
+!uv.lock
 !smoketest.example.yaml
 !ha_smoketest/
 ha_smoketest/**

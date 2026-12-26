@@ -1,0 +1,128 @@
+# Check your integration before release
+
+Use a trusted checkout with a standard HACS layout. The runner checks the
+working tree, including uncommitted changes. It never needs your home
+Home Assistant URL or token. These commands target v0.4.0.
+
+## Alternative installations
+
+Use `uvx` for a single run or `uv tool install` for a persistent command as
+shown in the [quick start](../README.md#test-your-hacs-integration).
+Existing pipx users can run `pipx install git+https://github.com/andrewtryder/ha-smoketest.git@v0.4.0`.
+With pip, activate a dedicated virtual environment in a runner checkout and
+run `python -m pip install -e .`.
+
+These installations resolve dependencies from the package metadata.
+For the exact runner dependencies used by CI, clone ha-smoketest, run
+`uv sync --locked`, then `uv run --locked ha-smoketest check ../my-integration`.
+Home Assistant installs each integration's own requirements inside the test container.
+
+## Local checkout
+
+Install [the CLI](../README.md#test-your-hacs-integration) once. From the
+directory containing `custom_components/`, run
+
+```sh
+ha-smoketest check --dry-run
+ha-smoketest check
+```
+
+The first command validates the folder, manifest domain and package layout
+without Docker. The second starts Home Assistant stable, installs manifest
+requirements and imports your package, config flow and detected platforms.
+It uses the platform inventory of the selected Home Assistant version.
+It ignores `smoketest.yaml` and does not load dotenv files or submit a login.
+Importing integration code and installing dependencies can still contact
+external services. Review both first.
+
+| Goal | Command |
+| --- | --- |
+| Check a different checkout | `ha-smoketest check ../my-integration` |
+| Select one of several components | `ha-smoketest check --domain my_domain` |
+| Catch a removed platform | `ha-smoketest check --module sensor --module switch` |
+| Test just the package and dependencies | `ha-smoketest check --import-only` |
+| Try a public release | `ha-smoketest check --github OWNER/REPO@TAG` |
+| Compare tags on the same snapshot | `ha-smoketest check --ha stable --ha beta` |
+
+For a public repository, omit `@TAG` to use its latest GitHub release.
+Discovery inspects the tag's source archive, so even a remote dry run needs
+network access. Repositories that only ship built release assets can use
+a local directory containing the assembled `custom_components/` tree.
+
+Open `smoketest-results/summary.json` after a single check. With two or more
+tags each gets a fresh container and its own `smoketest-results/<tag>/summary.json`.
+Use `--results-dir PATH` to change the parent directory. Check the actual HA
+version in each report. Different tags can point to the same build.
+Exit 0 means every selected check passed, 1 indicates a check failure, and
+2 indicates input or infrastructure trouble. Discovery errors happen before
+reporting. Use a fresh output directory in CI to avoid reading an old result.
+
+## GitHub Actions
+
+Add the following to `.github/workflows/smoke.yml` in your integration.
+Use a disposable GitHub-hosted Linux runner with Docker and Python 3.11+.
+The action installs the runner from its own lockfile in a temporary
+environment. It tests the checked-out code on every pull request and needs no
+vendor secrets. Avoid running untrusted pull requests on your own Docker host.
+
+```yaml
+name: Home Assistant smoke test
+on: [pull_request, workflow_dispatch]
+permissions:
+  contents: read
+jobs:
+  smoke:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          persist-credentials: false
+      - uses: andrewtryder/ha-smoketest@v0.4.0
+        id: smoke
+```
+
+The optional inputs are `path` (default `.`), `domain` (auto-detected) and
+`ha` (default `stable`). Use a job matrix with `fail-fast: false` and
+`ha: [stable, beta]`, then set the action's `with.ha` to `${{ matrix.ha }}`
+to compare both. The `steps.smoke.outputs.summary` output gives the report
+path for a subsequent step on the same runner. Pin actions to reviewed
+commit SHAs when adopting them.
+
+## Docker
+
+Run from your integration checkout on a trusted Linux host. The runner
+needs control of the Docker daemon. The component directory is mounted
+read-only and the report goes to the host's `smoketest-results/` directory.
+
+```sh
+mkdir -p smoketest-results
+docker run --rm --init --stop-timeout 45 \
+  -v /var/run/docker.sock:/var/run/docker.sock \
+  -v "$PWD/custom_components:/work/custom_components:ro" \
+  -v "$PWD/smoketest-results:/results" \
+  ghcr.io/andrewtryder/ha-smoketest:v0.4.0 check
+```
+
+## Go beyond imports
+
+To verify actual logins, setup and entities, configure the integration's
+[flow steps and expectations](configuration.md) in a private plan.
+Validate required variable names before contacting a service.
+
+```sh
+ha-smoketest check-env --only OWNER/REPO
+ha-smoketest run --only OWNER/REPO
+ha-smoketest run --isolate
+```
+
+Choose the single-repository run **or** the isolated suite. The latter
+starts a fresh HA instance per selected integration, sequentially, and
+writes one report. A failed check allows the next integration to run.
+Infrastructure errors stop the suite. The runner and Docker host are still
+shared. Use separate jobs for different trust levels. Review account
+lockouts, webhooks and session effects before live tests. Configured runs
+accept a single `--ha TAG` override to avoid repeating logins by accident.
+
+For daily checks of released integrations, [generate a CircleCI or Compose
+project](standalone.md). Monitoring remains optional.

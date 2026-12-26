@@ -17,26 +17,56 @@ build notifications in your CI service or [connect your monitoring](docs/monitor
 
 [Documentation](https://github.com/andrewtryder/ha-smoketest/tree/main/docs) · [Examples](examples/) · [Releases](https://github.com/andrewtryder/ha-smoketest/releases)
 
-## What can I do with it?
+## Test your HACS integration
 
-- Check a new Home Assistant release against several custom integrations.
-- Test a local checkout before publishing a release.
-- Schedule daily checks and optionally send numeric results to a dashboard.
+From the directory containing `custom_components/`, run one command with
+[uv](https://docs.astral.sh/uv/getting-started/installation/) and Docker.
+The examples target v0.4.0. Before that tag is published, use the
+[checkout instructions](#python-cli) on the feature branch.
+
+```sh
+uvx --from git+https://github.com/andrewtryder/ha-smoketest.git@v0.4.0 ha-smoketest check
+```
+
+The runner finds `custom_components/<domain>/manifest.json`, installs its
+requirements inside Home Assistant and imports the package, config flow
+and detected platforms. **PLATFORM_OK** confirms those imports. This check
+needs no YAML or vendor login and leaves setup and entity checks for
+[configured runs](#test-your-own-integrations). Only test trusted code.
+
+For repeated use, install the CLI once. The remaining examples assume
+`ha-smoketest` is on your PATH.
+
+```sh
+uv tool install git+https://github.com/andrewtryder/ha-smoketest.git@v0.4.0
+ha-smoketest check --ha stable --ha beta
+ha-smoketest check --github andrewtryder/ha-eversource
+```
+
+[Add the GitHub Action to your repo](docs/developers.md#github-actions) ·
+[Run with just Docker](docs/developers.md#docker) ·
+[Read the results](docs/results.md)
 
 ## Start with your own integrations
 
-From v0.3.0, you can create a standalone project without forking this repo.
-Use the GitHub repository and the `domain` from each integration’s
-`custom_components/<domain>/manifest.json`. Replace these examples with yours.
+To run scheduled checks, create a standalone project with one or more
+public repositories. The runner discovers each domain from the latest
+release. Supply `OWNER/REPO=DOMAIN` for offline generation.
+
+```sh
+ha-smoketest init andrewtryder/ha-eversource andrewtryder/ha-ebay
+```
+
+With Docker alone, run the following from a directory where you want
+to create `ha-checks/`. This command needs no Docker socket mount.
 
 ```sh
 docker run --rm --user "$(id -u):$(id -g)" -v "$PWD:/out" \
-  ghcr.io/andrewtryder/ha-smoketest:v0.3.0 init --output /out/ha-checks \
-  andrewtryder/ha-eversource=eversource_rates andrewtryder/ha-ebay=ebay
+  ghcr.io/andrewtryder/ha-smoketest:v0.4.0 init --output /out/ha-checks \
+  andrewtryder/ha-eversource andrewtryder/ha-ebay
 ```
 
-Generation is offline once you have the image. Review `ha-checks/checks.yaml`
-and choose where to run it.
+Review `ha-checks/checks.yaml` and choose where to run it.
 
 | Where | Next step |
 | --- | --- |
@@ -71,13 +101,20 @@ docker compose run --rm --build smoke
 
 ### Python CLI
 
-With Python 3.11+ and the Docker CLI on your PATH, run
+Use uv in the **ha-smoketest checkout** for local development. It installs
+the project into `.venv` in editable mode using the committed `uv.lock`.
+Python 3.11+ is supported. Running Home Assistant also needs Docker.
 
 ```sh
-python3 -m venv .venv
-.venv/bin/python -m pip install .
-.venv/bin/ha-smoketest run --config smoketest.example.yaml
+uv sync --locked
+uv run --locked ha-smoketest validate --config smoketest.example.yaml
+uv run --locked ha-smoketest run --config smoketest.example.yaml
 ```
+
+To test your own changes in a sibling repository, replace the final command
+with `uv run --locked ha-smoketest check ../my-integration`. Add `--dry-run`
+to verify discovery without Docker. For pip or pipx, see
+[alternative installations](docs/developers.md#alternative-installations).
 
 The starter checks USCCB readings and Eversource rates using public data.
 It requires no vendor credentials. Open `smoketest-results/summary.json` for
@@ -106,7 +143,7 @@ created with `init`, follow [the standalone guide](docs/standalone.md#circleci).
 CircleCI keeps the schedule and starts a fresh Ubuntu VM for each live test.
 Your computer can be off. In CircleCI, schedule a daily pipeline on `main` with `run_live=true`,
 `config_path=examples/daily.yaml` and `suite=daily`. Try the same profile locally
-with `.venv/bin/ha-smoketest run --config examples/daily.yaml`.
+with `uv run --locked ha-smoketest run --config examples/daily.yaml`.
 
 [Daily schedule parameters](docs/monitoring.md#daily-collection) · [Cron and GitHub Actions](docs/ci.md)
 
@@ -117,12 +154,13 @@ and edit the repositories, domains and flow steps. Check for missing variable
 names offline with the Python CLI or [mount individual files in Compose](docs/docker.md#private-configurations).
 
 ```sh
-.venv/bin/ha-smoketest validate
-.venv/bin/ha-smoketest check-env --include-disabled --env-root ~/code
+uv run --locked ha-smoketest validate
+uv run --locked ha-smoketest check-env --include-disabled --env-root ~/code
 ```
 
-All integrations in one run share Home Assistant. Use trusted code and separate
-runs for sensitive accounts. Setup can change vendor settings or sessions.
+By default, integrations share Home Assistant. Use `run --isolate` for a fresh
+instance per integration. Use trusted code and separate jobs for sensitive
+accounts. Setup can change vendor settings or sessions.
 Read [how credentials and local paths work](docs/configuration.md) first.
 
 ## Optional monitoring

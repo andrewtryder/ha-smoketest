@@ -26,29 +26,41 @@ parameters:
     default: false
     description: Run live credential-free integration checks against external services.
 
+commands:
+  install-runner:
+    steps:
+      - run:
+          name: Install uv and sync locked dependencies
+          command: |
+            set -euo pipefail
+            # All three jobs use x86_64 Linux executors.
+            tools=$(mktemp -d)
+            curl -fsSL --retry 3 https://github.com/astral-sh/uv/releases/download/0.14.0/uv-x86_64-unknown-linux-gnu.tar.gz -o "$tools/uv.tar.gz"
+            echo "5ef099434875a9c9178db4c6d058b829f9b0619aaf9258ee38dec848acc216b9  $tools/uv.tar.gz" | sha256sum -c -
+            tar -xzf "$tools/uv.tar.gz" -C "$tools" --strip-components=1 uv-x86_64-unknown-linux-gnu/uv
+            rm "$tools/uv.tar.gz"
+            printf 'export PATH=%q:$PATH\n' "$tools" >> "$BASH_ENV"
+            "$tools/uv" sync --locked --python "$(command -v python3)"
+
 jobs:
   unit:
     docker:
       - image: cimg/python:3.13
     steps:
       - checkout
-      - run:
-          name: Install ha-smoketest
-          command: |
-            python3 -m venv .venv
-            .venv/bin/python -m pip install .
+      - install-runner
       - run:
           name: Run unit tests
-          command: .venv/bin/python -m unittest discover -s tests -v
+          command: uv run --locked python -m unittest discover -s tests -v
       - run:
           name: Validate example configurations
           command: |
-            .venv/bin/ha-smoketest validate --config smoketest.example.yaml
-            .venv/bin/ha-smoketest validate --config examples/collection.yaml
-            .venv/bin/ha-smoketest check-env --config examples/daily.yaml
+            uv run --locked ha-smoketest validate --config smoketest.example.yaml
+            uv run --locked ha-smoketest validate --config examples/collection.yaml
+            uv run --locked ha-smoketest check-env --config examples/daily.yaml
       - run:
           name: Check starter config environment requirements
-          command: .venv/bin/ha-smoketest check-env --config smoketest.example.yaml
+          command: uv run --locked ha-smoketest check-env --config smoketest.example.yaml
 
   docker-fixture:
     machine:
@@ -56,14 +68,10 @@ jobs:
     resource_class: medium
     steps:
       - checkout
-      - run:
-          name: Install ha-smoketest
-          command: |
-            python3 -m venv .venv
-            .venv/bin/python -m pip install .
+      - install-runner
       - run:
           name: Run Docker fixture tests
-          command: TEST_DOCKER=1 .venv/bin/python -m unittest discover -s tests -p test_docker.py -v
+          command: TEST_DOCKER=1 uv run --locked python -m unittest discover -s tests -p test_docker.py -v
       - run:
           name: Test the packaged runner with Docker Compose
           command: bash scripts/test-compose.sh
@@ -74,11 +82,7 @@ jobs:
     resource_class: medium
     steps:
       - checkout
-      - run:
-          name: Install ha-smoketest
-          command: |
-            python3 -m venv .venv
-            .venv/bin/python -m pip install .
+      - install-runner
       - run:
           name: Validate config and check environment offline
           environment:
@@ -89,8 +93,8 @@ jobs:
             if [ -n "$SMOKETEST_ONLY" ]; then
               set -- "$@" --only "$SMOKETEST_ONLY"
             fi
-            .venv/bin/ha-smoketest validate "$@"
-            .venv/bin/ha-smoketest check-env "$@"
+            uv run --locked ha-smoketest validate "$@"
+            uv run --locked ha-smoketest check-env "$@"
       - run:
           name: Run live credential-free integrations
           environment:
@@ -103,7 +107,7 @@ jobs:
             fi
             results=$(mktemp -d)
             printf 'export RESULTS_DIR=%q\n' "$results" >> "$BASH_ENV"
-            .venv/bin/ha-smoketest run "$@" --results-dir "$results" --prometheus-file "$results/metrics.prom"
+            uv run --locked ha-smoketest run "$@" --results-dir "$results" --prometheus-file "$results/metrics.prom"
       - when:
           condition: << pipeline.parameters.export_influx >>
           steps:
@@ -115,7 +119,7 @@ jobs:
                   SUITE: << pipeline.parameters.suite >>
                 command: |
                   test -n "${RESULTS_DIR:-}" && test -f "$RESULTS_DIR/summary.json" || exit 1
-                  .venv/bin/ha-smoketest export --input "$RESULTS_DIR/summary.json" \
+                  uv run --locked ha-smoketest export --input "$RESULTS_DIR/summary.json" \
                     --runner circleci --environment "$METRICS_ENVIRONMENT" --suite "$SUITE" --max-age-seconds 900 > "$RESULTS_DIR/batch.tmp"
                   mv "$RESULTS_DIR/batch.tmp" "$RESULTS_DIR/metrics.influx"
       - run:

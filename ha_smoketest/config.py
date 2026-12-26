@@ -10,6 +10,7 @@ from dotenv import dotenv_values
 
 ENV = re.compile(r"\$\{([A-Za-z_][A-Za-z_0-9]*)\}")
 SECRET = re.compile(r"password|secret|token|api_key", re.I)
+REPO = r"[A-Za-z0-9-]+/[A-Za-z0-9_-][A-Za-z0-9_.-]*"
 NAME = r"[a-z][a-z0-9_]*"
 TAG = r"[A-Za-z0-9_][A-Za-z0-9_.-]{0,127}"
 
@@ -78,6 +79,11 @@ def load(path: Path, only=None, *, include_disabled=False, env_root=None):
         cfg = yaml.load(path.read_text(encoding="utf-8"), Loader=Loader)
     except (OSError, UnicodeError, yaml.YAMLError) as exc:
         raise Invalid("cannot read config or invalid YAML") from exc
+    return validate(cfg, path.resolve().parent, only, include_disabled=include_disabled, env_root=env_root)
+
+
+def validate(cfg, base, only=None, *, include_disabled=False, env_root=None):
+    """Normalize a fresh YAML or in-memory plan using the same rules."""
     fields(cfg, "version homeassistant runner integrations", "config")
     check(type(cfg.get("version")) is int and cfg["version"] == 1, "expected version: 1")
     ha = cfg.setdefault("homeassistant", {})
@@ -94,7 +100,6 @@ def load(path: Path, only=None, *, include_disabled=False, env_root=None):
         "timeout_seconds fail_on_skipped results_dir env_root prometheus_file environment",
         "runner",
     )
-    base = path.resolve().parent
     if env_root is not None:
         env_root = local_path(env_root, Path.cwd(), "--env-root")
     elif "env_root" in runner:
@@ -118,7 +123,7 @@ def load(path: Path, only=None, *, include_disabled=False, env_root=None):
     selected = {}
     domains = set()
     for repo, spec in items.items():
-        check(matches(r"[A-Za-z0-9-]+/[A-Za-z0-9_-][A-Za-z0-9_.-]*", repo),
+        check(matches(REPO, repo),
               "expected owner/repository")
         fields(spec, "domain enabled version setup flow_steps expect env_file local_path install_requirements modules", repo)
         domain = spec.get("domain")

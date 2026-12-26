@@ -7,7 +7,7 @@ export COMPOSE_PROJECT_NAME="ha-smoketest-test-$$"
 export HA_SMOKETEST_CONFIG="$tmp/config.yaml"
 export HA_SMOKETEST_RESULTS="$tmp/results"
 cleanup() {
-  docker compose down --remove-orphans
+  docker compose down --remove-orphans --volumes --rmi local || echo "Compose cleanup failed" >&2
   rm -rf "$tmp"
 }
 trap cleanup EXIT
@@ -38,6 +38,19 @@ row, = report["results"]
 assert row["domain"] == "smoke_demo" and row["entities"]["healthy"] == 1
 print("Compose fixture passed on Home Assistant", report["homeassistant_version"])
 PY
+# Run the configuration-free command in the packaged runner. No checkout config mount needed.
+docker run --rm -v /var/run/docker.sock:/var/run/docker.sock \
+  -v "$tmp/demo/custom_components:/work/custom_components:ro" \
+  -v "$tmp/results:/results" "$COMPOSE_PROJECT_NAME-smoke" check
+python3 - "$tmp/results/summary.json" <<'PYTHON'
+import json
+import sys
+from pathlib import Path
+
+row, = json.loads(Path(sys.argv[1]).read_text())["results"]
+assert row["status"] == "PLATFORM_OK" and row["domain"] == "smoke_demo"
+PYTHON
+
 # Validate exit propagation for a bad configuration without pulling HA again.
 echo 'version: 0' > "$HA_SMOKETEST_CONFIG"
 rc=0
@@ -54,7 +67,8 @@ docker run --rm --user "$(id -u):$(id -g)" -v "$tmp:/out" "$image" \
   export COMPOSE_PROJECT_NAME="standalone-$$" SMOKE_RUNNER=circleci SMOKE_RESULTS="$tmp/standalone-results"
   trap 'docker compose down --remove-orphans' EXIT
   # Use our just-built runner instead of fetching an unpublished release.
-  sed -i "s|^    image: .*|    image: $image|" compose.yaml
+  # Compose merges the override on both macOS and Linux.
+  printf 'services:\n  smoke:\n    image: "%s"\n' "$image" > compose.override.yaml
   echo '    local_path: /demo' >> checks.yaml
   mkdir "$SMOKE_RESULTS"
   docker compose config --quiet

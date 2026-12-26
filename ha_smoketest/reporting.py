@@ -163,6 +163,26 @@ def new_result_row(repo: str, domain: str, level: str = "flow") -> dict[str, Any
     }
 
 
+def hint(row):
+    """Only fixed guidance goes into reports, never exception text or flow values."""
+    module = row["diagnostics"].get("module")
+    if module == "discovery":
+        return "No platform or config flow found. Use --import-only for package checks."
+    if module == "requirements":
+        return "Check manifest requirements and their support for this Home Assistant Python version."
+    return {
+        "download_failure": "Check the release tag, component folder and manifest domain.",
+        "import_failure": "Check imports and manifest requirements against this Home Assistant version.",
+        "auth_failure": "Run check-env and verify test account access before attempting another login.",
+        "unexpected_step": "Compare flow_steps with the current config flow, including optional steps.",
+        "config_flow_failure": "Review the supplied flow steps and required fields.",
+        "config_entry_setup_failure": "Check service availability and the integration setup dependencies.",
+        "config_entry_setup_timeout": "Check service availability and the configured setup timeout.",
+        "entity_readiness_timeout": "Verify expected entity IDs and the integration's first update interval.",
+        "log_error": "Reproduce locally with the affected integration selected via --only.",
+    }.get(row.get("failure_category"), "Check the Home Assistant version and container health.")
+
+
 def format_result_block(row: dict[str, Any]) -> str:
     """Render one integration result with actionable, sanitized diagnostics."""
     domain = row["domain"]
@@ -216,6 +236,8 @@ def format_result_block(row: dict[str, Any]) -> str:
 
     if reason and not _reason_redundant(row, title, failing_required):
         lines.append(f"  Details: {reason}")
+    if diag.get("hint"):
+        lines.append(f"  Try: {diag['hint']}")
     return "\n".join(lines)
 
 

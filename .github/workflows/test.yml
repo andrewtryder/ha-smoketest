@@ -9,20 +9,22 @@ jobs:
     timeout-minutes: 5
     strategy:
       matrix:
-        python: ["3.11", "3.13"]
+        python: ["3.11", "3.13", "3.15"]
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
-      - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
+      - uses: astral-sh/setup-uv@36300bab3f61b84e19f32b6bd26b7897f3c7e951 # v10.4.2
         with:
+          version: "0.14.0"
+          enable-cache: true
           python-version: ${{ matrix.python }}
+      - run: uv sync --locked
       - name: Validate SemVer and Release Please manifest
-        run: python scripts/check-version.py
-      - run: python -m pip install .
-      - run: python -m unittest discover -s tests -v
-      - run: ha-smoketest validate --config smoketest.example.yaml
-      - run: ha-smoketest validate --config examples/collection.yaml
+        run: uv run --locked python scripts/check-version.py
+      - run: uv run --locked python -m unittest discover -s tests -v
+      - run: uv run --locked ha-smoketest validate --config smoketest.example.yaml
+      - run: uv run --locked ha-smoketest validate --config examples/collection.yaml
 
   docker:
     runs-on: ubuntu-latest
@@ -32,16 +34,32 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
-      - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
+      - uses: astral-sh/setup-uv@36300bab3f61b84e19f32b6bd26b7897f3c7e951 # v10.4.2
         with:
+          version: "0.14.0"
+          enable-cache: true
           python-version: "3.13"
-      - run: python -m pip install .
-      - run: TEST_DOCKER=1 python -m unittest discover -s tests -p test_docker.py -v
+      - run: uv sync --locked
+      - run: TEST_DOCKER=1 uv run --locked python -m unittest discover -s tests -p test_docker.py -v
+      - name: Prepare a HACS checkout
+        run: |
+          mkdir -p "$RUNNER_TEMP/demo/custom_components"
+          cp -R tests/fixtures/smoke_demo "$RUNNER_TEMP/demo/custom_components/"
+      - name: Test the reusable action against the checkout
+        uses: ./
+        id: smoke
+        with:
+          path: ${{ runner.temp }}/demo
+      - name: Verify discovered platform coverage
+        env:
+          REPORT: ${{ steps.smoke.outputs.summary }}
+        run: |
+          jq -e '.results[0] | .status == "PLATFORM_OK" and .diagnostics.modules == ["config_flow","sensor"]' "$REPORT"
       - name: Test the packaged runner with Docker Compose
         run: bash scripts/test-compose.sh
       - name: Run the two public examples on manual dispatch
         if: github.event_name == 'workflow_dispatch'
-        run: ha-smoketest run --config smoketest.example.yaml
+        run: uv run --locked ha-smoketest run --config smoketest.example.yaml
 
   arm64:
     name: ARM64 image

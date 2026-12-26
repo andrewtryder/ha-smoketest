@@ -1,7 +1,8 @@
 # CI and cron
 
 For a project created with `ha-smoketest init`, follow the [standalone guide](standalone.md).
-The examples below use a checkout of the runner repository.
+The examples below use a checkout of the runner repository. Run `uv sync --locked`
+after checkout and after updates so cron can call the installed CLI directly.
 
 For a containerized server, see the [daily Compose cron example](docker.md#schedule-on-a-server).
 
