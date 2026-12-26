@@ -35,4 +35,16 @@ and optional `only` pipeline parameters. Under `reports/`, both `smoketest-summa
 `smoketest-metrics.prom` are uploaded as artifacts even when a live smoke test
 fails after writing them. Set `export_influx=true` for a third numeric artifact. Do not upload local vendor credentials to CircleCI for public checks.
 
-For a ten-integration schedule see [Daily collection](monitoring.md#daily-collection).
+### Daily CircleCI schedule
+
+CircleCI stores the schedule in the project settings. Committing the YAML
+alone leaves live checks off. Create one [schedule trigger](https://circleci.com/docs/guides/orchestrate/schedule-triggers/)
+for `main`, select all seven days and choose one run per day at a UTC hour.
+Set `run_live=true`, `config_path=examples/daily.yaml` and `suite=daily`.
+Check the first scheduled pipeline for the `live-smoketest` workflow and
+the artifacts under `reports/`. Enable failed build notifications for alerts.
+
+CircleCI supplies a fresh Ubuntu VM with Docker for the live job. The CLI
+starts Home Assistant there, so the providers see a cloud IP. A local cron
+job uses your own server and its network. Use [the same plan](monitoring.md#daily-collection)
+to compare results if a provider rejects cloud traffic.

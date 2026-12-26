@@ -39,6 +39,32 @@ checks met the configured policy, 1 indicates a failed check or required
 skip, and 2 indicates configuration or infrastructure trouble. Docker can
 also return its own startup errors. A failed preflight may produce no file.
 
+## Use a release image
+
+Starting with the first stable release **after v0.1.0**, GitHub Actions
+publishes the runner for Linux AMD64 and ARM64 to GitHub Container Registry.
+Once the package is public, try the bundled starter without cloning the repo.
+Review the [release](https://github.com/andrewtryder/ha-smoketest/releases/latest)
+before granting the image access to the host Docker socket.
+
+```sh
+image=ghcr.io/andrewtryder/ha-smoketest:latest
+docker pull "$image"
+docker run --rm "$image" validate
+mkdir -p smoketest-results
+docker run --rm --init --stop-timeout 45 \
+  --mount type=bind,src=/var/run/docker.sock,dst=/var/run/docker.sock \
+  --mount "type=bind,src=$PWD/smoketest-results,dst=/results" \
+  "$image"
+cat smoketest-results/summary.json
+```
+
+For scheduled runs, replace `latest` with the exact release tag (`vX.Y.Z`
+or `X.Y.Z`) or pin the digest printed by `docker pull`. To use your own plan,
+add `--mount "type=bind,src=$PWD/smoketest.yaml,dst=/work/smoketest.yaml,readonly"`
+before `"$image"`. The Compose example above builds from source and works
+independently of registry availability.
+
 ## Change the plan
 
 Run the [daily collection](../examples/daily.yaml) or provide your own

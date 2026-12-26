@@ -2,9 +2,14 @@
 
 <img src="docs/assets/icon.png" width="112" height="112" alt="ha-smoketest logo">
 
-Smoke-test Home Assistant custom integrations in a disposable Docker container.
-One command installs the selected releases, runs the checks, writes a JSON
-report and removes the container. Your home instance stays untouched.
+I maintain a bunch of Home Assistant custom integrations, and it’s hard to
+keep track of which ones still work. I built **ha-smoketest** so I can check
+them every day and get notified when one breaks.
+
+One command starts a disposable Home Assistant container, installs the
+selected integrations, runs the checks, writes a JSON report and tears it
+all down. Your home instance stays untouched. To get alerts, turn on failed
+build notifications in your CI service or [connect your monitoring](docs/monitoring.md).
 
 [![Latest release](https://img.shields.io/github/v/release/andrewtryder/ha-smoketest?style=flat-square)](https://github.com/andrewtryder/ha-smoketest/releases/latest)
 [![Validation on main](https://img.shields.io/github/actions/workflow/status/andrewtryder/ha-smoketest/test.yml?branch=main&style=flat-square&label=validation)](https://github.com/andrewtryder/ha-smoketest/actions/workflows/test.yml)
@@ -37,7 +42,7 @@ requires access to the Docker socket, which gives it control of the host.
 docker compose run --rm --build smoke
 ```
 
-[Self-hosting guide](docs/docker.md) · [Schedule with cron](docs/docker.md#schedule-on-a-server)
+[Prebuilt Docker image](docs/docker.md#use-a-release-image) · [Self-hosting guide](docs/docker.md) · [Schedule with cron](docs/docker.md#schedule-on-a-server)
 
 ### Python CLI
 
@@ -67,7 +72,8 @@ module loaded. Login and device data remain untested for that entry.
 
 ## Run daily on CircleCI
 
-Schedule a main-branch pipeline with `run_live=true`,
+CircleCI keeps the schedule and starts a fresh Ubuntu VM for each live test.
+Your computer can be off. In CircleCI, schedule a daily pipeline on `main` with `run_live=true`,
 `config_path=examples/daily.yaml` and `suite=daily`. Try the same profile locally
 with `.venv/bin/ha-smoketest run --config examples/daily.yaml`.
 
