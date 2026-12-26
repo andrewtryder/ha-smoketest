@@ -10,3 +10,8 @@ updates:
     commit-message:
       prefix: "chore"
     schedule: {interval: weekly}
+  - package-ecosystem: docker
+    directory: /
+    commit-message:
+      prefix: "chore"
+    schedule: {interval: weekly}
