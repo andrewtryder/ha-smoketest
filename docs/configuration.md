@@ -120,6 +120,30 @@ integrations:
 - The default startup and per-integration timeouts are 180 seconds each.
   See [the starter config](../smoketest.example.yaml) for the settings.
 
+## Platform checks
+
+Use `setup: platform` to catch incompatible HA imports without supplying a
+vendor login. The runner imports the package, the config flow if declared or
+present, and the installed HA version's platform modules found as Python
+files or packages. Include `modules` to require specific submodules even if
+a later release removes them. Use simple module names without file extensions.
+
+```yaml
+version: 1
+integrations:
+  owner/ha-example:
+    domain: example
+    setup: platform
+    modules: [config_flow, sensor, binary_sensor]
+```
+
+Discovery also runs when `modules` is omitted. A package with no modules
+to check fails. Use `install_only` for just the package. Platform checks
+resolve manifest dependencies by default. Set `install_requirements: false`
+to opt out. Both modes execute third-party code inside HA's container.
+They never submit a form or invoke setup. Imports themselves can have side
+effects. Use reviewed releases and keep sensitive flows in separate runs.
+
 [The larger example](../examples/collection.yaml) covers ten repositories.
 Eight are disabled by default. Review account behavior before enabling them.
 Use separate test accounts where possible. Never poll an EcoWater account

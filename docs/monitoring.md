@@ -42,7 +42,7 @@ missing-report alert. Export returns 2 on invalid input with no partial batch.
 
 ## Data contract
 
-The exporter reads schema 1.0 without loading config, Docker or .env files.
+The exporter reads schemas 1.0 and 1.1 without loading config, Docker or .env files.
 It emits one `ha_smoketest_run` point and one `ha_smoketest` point per domain.
 All points use the same completion timestamp in Unix nanoseconds. Send the
 batch unchanged to an Influx-compatible endpoint accepting ns timestamps.
@@ -61,13 +61,21 @@ batch unchanged to an Influx-compatible endpoint accepting ns timestamps.
   `entities_unknown`, `entities_unavailable`. An absent field means unmeasured.
   The export excludes release names, run IDs, error messages and entity IDs.
 
-| Status | result | success | last_success_timestamp_seconds |
-| --- | ---: | ---: | --- |
-| FAIL | 0 | 0 | absent |
-| PASS | 1 | 1 | completion time |
-| SKIPPED | 2 | absent | absent |
-| IMPORTED | 3 | absent | absent |
-| NOT_RUN | 4 | absent | absent |
+In schema 1.1, run fields also include `flow_selected`, `flow_passed`,
+`platform_selected`, `platform_passed`, `import_selected` and `import_passed`.
+A full run covers all configured entries, which may include module checks.
+
+| Check level | Successful result | Per-check field |
+| --- | --- | --- |
+| Flow and entities | PASS (1) | `success` |
+| Package and platforms | PLATFORM_OK (5) | `platform_success` |
+| Package only | IMPORTED (3) | `import_success` |
+
+A success emits 1 only in its own field. FAIL (0) emits 0 only for the
+intended level, including download failures. SKIPPED (2) and NOT_RUN (4)
+emit no success field. Only PASS sets `last_success_timestamp_seconds`.
+Legacy failures without a determinable level retain their result code and
+are omitted from rates. Create separate panels for each level.
 
 The Prometheus file preserves the prior last success on disk. Influx consumers
 look back across samples. Keep manual retries separate from scheduled checks.
@@ -100,14 +108,16 @@ backend's authentication scheme and verify the field mapping in its explorer.
 ## Example Grafana panels
 
 For a backend mapping Influx measurement and field names to
-`measurement_field`, use instant PromQL queries. These examples allow a day
-of grace for weekly reports. Repeat per expected runner.
+`measurement_field`, use instant PromQL queries. These examples allow 36 hours
+for daily reports. Repeat per expected runner.
 
 ```promql
-last_over_time(ha_smoketest_result{runner="local",environment="production",suite="weekly",scope="full"}[8d])
-absent_over_time(ha_smoketest_run_completed_timestamp_seconds{runner="local",environment="production",suite="weekly",scope="full"}[8d])
-100 * avg_over_time(ha_smoketest_success{runner="local",environment="production",suite="weekly",scope="full"}[14d])
-count_over_time(ha_smoketest_success{runner="local",environment="production",suite="weekly",scope="full"}[14d])
+last_over_time(ha_smoketest_result{runner="circleci",environment="production",suite="daily",scope="full"}[36h])
+absent_over_time(ha_smoketest_run_completed_timestamp_seconds{runner="circleci",environment="production",suite="daily",scope="full"}[36h])
+100 * avg_over_time(ha_smoketest_success{runner="circleci",environment="production",suite="daily",scope="full"}[14d])
+count_over_time(ha_smoketest_success{runner="circleci",environment="production",suite="daily",scope="full"}[14d])
+100 * avg_over_time(ha_smoketest_platform_success{runner="circleci",environment="production",suite="daily",scope="full"}[14d])
+count_over_time(ha_smoketest_platform_success{runner="circleci",environment="production",suite="daily",scope="full"}[14d])
 ```
 
 Display the sample count with the pass rate. It measures observed executions,
@@ -128,7 +138,7 @@ ha-smoketest run --config examples/daily.yaml
 The profile uses the latest releases of ten custom integrations. USCCB
 and Eversource run their public setup flows. EcoWater Cloud, Hero Health,
 iGuardStove, Smart Oil Gauge, SunsetHue, VoIP.ms, eBay and Xfinity use
-`install_only` with `install_requirements: true`. The runner reads each
+[`setup: platform`](configuration.md#platform-checks). The runner reads each
 component's manifest and asks Home Assistant to resolve its Python requirements
 inside the temporary container. This can download packages and execute third-party
 code. Importing the component does not exercise login, webhooks or device data.

@@ -15,7 +15,7 @@ def summary(*statuses):
                   finished_at="2026-01-01T00:00:00.123456Z", duration_seconds=2.1)
     for i, status in enumerate(statuses):
         row = reporting.new_result_row("owner/private", f"demo_{i}")
-        row.update(status=status, reason="secret", required_entities=[{"entity_id": "secret"}])
+        row.update(status=status, check_type="import" if status == "IMPORTED" else "flow", reason="secret", required_entities=[{"entity_id": "secret"}])
         report["results"].append(row)
     return report
 
@@ -34,7 +34,8 @@ class ExportTests(TestCase):
         self.assertEqual({s.split()[-1] for s in [run, *lines]}, {"1767225600123456000"})
         for i, line in enumerate(lines):
             self.assertIn(f"integration=demo_{i} result={i}i", line)
-            self.assertEqual("success=" in line, i < 2)
+            self.assertEqual(",success=" in line, i < 2)
+            self.assertEqual(",import_success=" in line, i == 3)
             self.assertEqual("last_success_" in line, i == 1)
             self.assertEqual("entities_" in line, i == 1)
         self.assertIn("entities_unknown=1i", lines[1])

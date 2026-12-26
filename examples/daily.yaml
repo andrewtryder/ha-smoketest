@@ -1,4 +1,4 @@
-# No vendor credentials. Two full checks and eight import checks.
+# No vendor credentials. Two full checks and eight platform checks.
 version: 1
 homeassistant:
   version: stable
@@ -42,40 +42,40 @@ integrations:
 
   andrewtryder/ha-ecowater-cloud:
     domain: ecowater_cloud
-    setup: install_only
-    install_requirements: true
+    setup: platform
+    modules: [config_flow, binary_sensor, sensor]
 
   andrewtryder/ha-herohealth:
     domain: hero_health
-    setup: install_only
-    install_requirements: true
+    setup: platform
+    modules: [config_flow, binary_sensor, button, event, sensor]
 
   andrewtryder/ha-iguardstove:
     domain: iguardstove
-    setup: install_only
-    install_requirements: true
+    setup: platform
+    modules: [config_flow, binary_sensor, event, lock, sensor]
 
   andrewtryder/ha-smart-oil-gauge:
     domain: smart_oil_gauge
-    setup: install_only
-    install_requirements: true
+    setup: platform
+    modules: [config_flow, binary_sensor, button, select, sensor]
 
   andrewtryder/ha-sunsethue:
     domain: sunsethue
-    setup: install_only
-    install_requirements: true
+    setup: platform
+    modules: [config_flow, sensor]
 
   andrewtryder/ha-voipms:
     domain: voipms
-    setup: install_only
-    install_requirements: true
+    setup: platform
+    modules: [config_flow, binary_sensor, sensor]
 
   andrewtryder/ha-ebay:
     domain: ebay
-    setup: install_only
-    install_requirements: true
+    setup: platform
+    modules: [config_flow, binary_sensor, button, calendar, event, sensor]
 
   andrewtryder/ha-xfinity:
     domain: xfinity
-    setup: install_only
-    install_requirements: true
+    setup: platform
+    modules: [config_flow, binary_sensor, sensor]

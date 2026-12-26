@@ -1,5 +1,8 @@
 # Run ha-smoketest on a Docker server
 
+For a project created with `ha-smoketest init`, follow the [standalone guide](standalone.md).
+The examples below use a checkout of the runner repository.
+
 This is a one-shot job. A trusted runner starts a disposable Home Assistant
 container using the server's Docker engine. It installs the integrations,
 writes a report and removes Home Assistant and its temporary configuration.
@@ -69,7 +72,7 @@ independently of registry availability.
 
 Run the [daily collection](../examples/daily.yaml) or provide your own
 untracked configuration. The daily collection checks two public flows and
-imports eight modules. An import does not verify a login.
+checks eight integrations’ platform modules. No login flows run for those eight.
 
 ```sh
 HA_SMOKETEST_CONFIG=./examples/daily.yaml docker compose run --rm smoke

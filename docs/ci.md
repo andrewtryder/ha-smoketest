@@ -1,5 +1,8 @@
 # CI and cron
 
+For a project created with `ha-smoketest init`, follow the [standalone guide](standalone.md).
+The examples below use a checkout of the runner repository.
+
 For a containerized server, see the [daily Compose cron example](docker.md#schedule-on-a-server).
 
 ## Run every Sunday

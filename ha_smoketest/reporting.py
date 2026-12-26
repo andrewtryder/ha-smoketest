@@ -12,8 +12,43 @@ from datetime import datetime, timezone
 from pathlib import Path
 from typing import Any
 
-SCHEMA_VERSION = "1.0"
-RESULT_CODES = {"FAIL": 0, "PASS": 1, "SKIPPED": 2, "IMPORTED": 3, "NOT_RUN": 4}
+SCHEMA_VERSION = "1.1"
+RESULT_CODES = {"FAIL": 0, "PASS": 1, "SKIPPED": 2, "IMPORTED": 3, "NOT_RUN": 4, "PLATFORM_OK": 5}
+PASSED = {"flow": "PASS", "platform": "PLATFORM_OK", "import": "IMPORTED"}
+SUCCESS_FIELDS = {"flow": "success", "platform": "platform_success", "import": "import_success"}
+
+
+def check_type(row):
+    """Keep the intended check even if staging failed before any module ran."""
+    level = row.get("check_type")
+    status = row["status"]
+    if level is None:  # Schema 1.0 had no level. An early failure can be ambiguous.
+        if status == "IMPORTED" or row.get("failure_category") == "import_failure":
+            return "import"
+        if status == "PASS" or row.get("config_entry_state") or row.get("diagnostics", {}).get("entities_checked"):
+            return "flow"
+        return None
+    if level not in PASSED or status not in (PASSED[level], "FAIL", "SKIPPED", "NOT_RUN"):
+        raise ValueError("Inconsistent check type and result")
+    return level
+
+
+def coverage(rows):
+    """Selected and passed per level. Skips and infrastructure gaps remain visible."""
+    counts = {k: {"selected": 0, "passed": 0} for k in PASSED}
+    for row in rows:
+        level = check_type(row)
+        if level:
+            counts[level]["selected"] += 1
+            counts[level]["passed"] += int(row["status"] == PASSED[level])
+    return counts
+
+
+def coverage_fields(rows):
+    for level, counts in coverage(rows).items():
+        for key, value in counts.items():
+            yield f"{level}_{key}", value
+
 
 _SAFE_CODE_RE = re.compile(r"[A-Za-z0-9_.-]{1,64}")
 _PROM_LAST_SUCCESS_RE = re.compile(
@@ -104,10 +139,11 @@ def new_report(started_at: datetime, environment: str) -> dict[str, Any]:
     }
 
 
-def new_result_row(repo: str, domain: str) -> dict[str, Any]:
+def new_result_row(repo: str, domain: str, level: str = "flow") -> dict[str, Any]:
     """Create a normalized per-integration result record."""
     return {
         "repo": repo,
+        "check_type": level,
         "domain": domain,
         "release": None,
         "status": "NOT_RUN",
@@ -139,6 +175,9 @@ def format_result_block(row: dict[str, Any]) -> str:
 
     if status == "PASS":
         return f"{header} ({healthy}/{total} healthy entities)"
+    if status == "PLATFORM_OK":
+        modules = ", ".join(row["diagnostics"]["modules"])
+        return f"{header} ({modules}, setup not tested)"
     if status == "IMPORTED":
         return f"{header} ({row.get('reason') or 'setup not tested'})"
     if status == "SKIPPED":
@@ -295,13 +334,15 @@ def render_prometheus(
     finish_epoch = _parse_iso_epoch(report.get("finished_at"))
 
     series: dict[str, tuple[str, list[str]]] = {
-        "ha_smoketest_result": ("Outcome: 0 fail, 1 pass, 2 skipped, 3 imported, 4 not run.", []),
+        "ha_smoketest_result": ("Outcome: 0 fail, 1 pass, 2 skipped, 3 imported, 4 not run, 5 platform OK.", []),
         "ha_smoketest_entities_unknown": ("Enabled entities with unknown state.", []),
         "ha_smoketest_run_exit_code": ("Run exit code: 0 OK, 1 check failure, 2 infrastructure error.", []),
         "ha_smoketest_success": (
-            "Whether the integration smoke test passed (1=pass, 0=fail; omitted for other outcomes).",
+            "Functional flow success (1=pass, 0=fail).",
             [],
         ),
+        "ha_smoketest_import_success": ("Package import success (1=pass, 0=fail).", []),
+        "ha_smoketest_platform_success": ("Platform import success (1=pass, 0=fail).", []),
         "ha_smoketest_skipped": (
             "Whether the integration smoke test was skipped (1=skipped, 0=otherwise).",
             [],
@@ -353,6 +394,7 @@ def render_prometheus(
         labels = f'integration="{esc_domain}",environment="{esc_env}"'
         status = row.get("status")
         is_skipped = status == "SKIPPED"
+        level = check_type(row)
         is_pass = status == "PASS"
         series["ha_smoketest_result"][1].append(
             f"ha_smoketest_result{{{labels}}} {RESULT_CODES[status]}"
@@ -362,11 +404,10 @@ def render_prometheus(
             f"ha_smoketest_skipped{{{labels}}} {1 if is_skipped else 0}"
         )
 
-        if status in ("PASS", "FAIL"):
-            series["ha_smoketest_success"][1].append(
-                f"ha_smoketest_success{{{labels}}} {1 if is_pass else 0}"
-            )
-            if finish_epoch is not None:
+        if level and status in (PASSED[level], "FAIL"):
+            metric = "ha_smoketest_" + SUCCESS_FIELDS[level]
+            series[metric][1].append(f"{metric}{{{labels}}} {int(status != 'FAIL')}")
+            if level == "flow" and finish_epoch is not None:
                 series["ha_smoketest_last_run_timestamp_seconds"][1].append(
                     f"ha_smoketest_last_run_timestamp_seconds{{{labels}}} {_format_prom_value(finish_epoch)}"
                 )
@@ -400,12 +441,17 @@ def render_prometheus(
         last_success: float | None = None
         if is_pass and finish_epoch is not None:
             last_success = finish_epoch
-        elif (domain, env) in prior:
+        elif level in (None, "flow") and (domain, env) in prior:
             last_success = prior[(domain, env)]
         if last_success is not None:
             series["ha_smoketest_last_success_timestamp_seconds"][1].append(
                 f"ha_smoketest_last_success_timestamp_seconds{{{labels}}} {_format_prom_value(last_success)}"
             )
+
+    if report.get("schema_version") == SCHEMA_VERSION:
+        for key, value in coverage_fields(results):
+            metric = f"ha_smoketest_run_{key}"
+            series[metric] = (f"Run coverage for {key}.", [f'{metric}{{environment="{esc_env}"}} {value}'])
 
     if report.get("exit_code") is not None:
         series["ha_smoketest_run_exit_code"][1].append(

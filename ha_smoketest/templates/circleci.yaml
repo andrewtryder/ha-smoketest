@@ -1,0 +1,38 @@
+version: 2.1
+
+# Attach no credentials. Schedule this project on main or opt in manually.
+parameters:
+  run_smoke:
+    type: boolean
+    default: false
+
+jobs:
+  smoke:
+    machine:
+      image: ubuntu-2404:current
+    environment:
+      SMOKE_RUNNER: circleci
+      SMOKE_RESULTS: /tmp/ha-smoke-results
+    steps:
+      - checkout
+      - run:
+          name: Validate the plan and test releases
+          command: |
+            set -eu
+            mkdir "$SMOKE_RESULTS"
+            docker compose run --rm -T smoke validate
+            docker compose run --rm -T smoke
+      - store_artifacts:
+          path: /tmp/ha-smoke-results
+          destination: reports
+
+workflows:
+  smoke-tests:
+    when:
+      and:
+        - equal: [main, << pipeline.git.branch >>]
+        - or:
+            - equal: [schedule, << pipeline.trigger.type >>]
+            - << pipeline.parameters.run_smoke >>
+    jobs:
+      - smoke

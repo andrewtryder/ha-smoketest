@@ -1,0 +1,22 @@
+services:
+  smoke:
+    image: ghcr.io/andrewtryder/ha-smoketest:@RELEASE@
+    init: true
+    restart: "no"
+    stop_grace_period: 45s
+    command: [run, --environment, "${SMOKE_RUNNER:-local}", --results-dir, /results, --prometheus-file, /results/metrics.prom]
+    volumes:
+      - type: bind
+        source: /var/run/docker.sock
+        target: /var/run/docker.sock
+        bind:
+          create_host_path: false
+      - type: bind
+        source: ./checks.yaml
+        target: /work/smoketest.yaml
+        read_only: true
+        bind:
+          create_host_path: false
+      - type: bind
+        source: ${SMOKE_RESULTS:-./results}
+        target: /results

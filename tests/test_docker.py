@@ -41,7 +41,7 @@ integrations:
             summary = json.loads((path.parent / "smoketest-results/summary.json").read_text())
             self.assertEqual(result, 0, summary)
             self.assertEqual(summary["results"][0]["entities"]["healthy"], 1)
-            self.assertEqual(summary["schema_version"], "1.0")
+            self.assertEqual(summary["schema_version"], "1.1")
             name = next(call.args[2] for call in docker.call_args_list if call.args[0] == "create")
             self.assertEqual(runtime.docker("ps", "-aq", "--filter", f"name=^{name}$"), "")
 
@@ -68,6 +68,27 @@ integrations:
             summary = json.loads((root / "smoketest-results/summary.json").read_text())
             self.assertEqual(result, 0, summary)
             self.assertEqual(summary["results"][0]["status"], "IMPORTED")
+
+    def test_platform_in_real_home_assistant(self):
+        fixture = Path(__file__).parent / "fixtures" / "smoke_demo"
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            component = root / "demo/custom_components/smoke_demo"
+            shutil.copytree(fixture, component)
+            config = root / "plan.yaml"
+            config.write_text("""version: 1
+integrations:
+  local/demo:
+    domain: smoke_demo
+    local_path: demo
+    setup: platform
+""")
+            self.assertEqual(cli.main(["run", "--config", str(config)]), 0)
+            report = json.loads((root / "smoketest-results/summary.json").read_text())
+            row, = report["results"]
+            self.assertEqual(row["status"], "PLATFORM_OK")
+            self.assertEqual(row["diagnostics"]["modules"], ["config_flow", "sensor"])
+            self.assertIsNone(row["config_entry_state"])
 
     def test_local_checkout(self):
         fixture = Path(__file__).parent / "fixtures" / "smoke_demo"
