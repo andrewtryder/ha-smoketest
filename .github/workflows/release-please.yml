@@ -46,6 +46,10 @@ jobs:
         with:
           ref: ${{ needs.release-please.outputs.sha }}
           persist-credentials: false
+      - uses: astral-sh/setup-uv@36300bab3f61b84e19f32b6bd26b7897f3c7e951 # v10.4.2
+        with:
+          version: "0.14.0"
+          enable-cache: false
       - name: Verify the stable release and prepare registry tags
         id: image
         env:
@@ -53,6 +57,7 @@ jobs:
         shell: bash
         run: |
           set -euo pipefail
+          uv lock --check
           python3 scripts/check-version.py
           test "$(git rev-parse HEAD)" = "$REVISION"
           version=$(jq -er '.["."]' .release-please-manifest.json)

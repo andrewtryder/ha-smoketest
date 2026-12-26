@@ -5,7 +5,7 @@ updates:
     commit-message:
       prefix: "chore"
     schedule: {interval: weekly}
-  - package-ecosystem: pip
+  - package-ecosystem: uv
     directory: /
     commit-message:
       prefix: "chore"

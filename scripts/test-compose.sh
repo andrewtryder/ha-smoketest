@@ -7,7 +7,7 @@ export COMPOSE_PROJECT_NAME="ha-smoketest-test-$$"
 export HA_SMOKETEST_CONFIG="$tmp/config.yaml"
 export HA_SMOKETEST_RESULTS="$tmp/results"
 cleanup() {
-  docker compose down --remove-orphans
+  docker compose down --remove-orphans --volumes --rmi local || echo "Compose cleanup failed" >&2
   rm -rf "$tmp"
 }
 trap cleanup EXIT
@@ -67,7 +67,8 @@ docker run --rm --user "$(id -u):$(id -g)" -v "$tmp:/out" "$image" \
   export COMPOSE_PROJECT_NAME="standalone-$$" SMOKE_RUNNER=circleci SMOKE_RESULTS="$tmp/standalone-results"
   trap 'docker compose down --remove-orphans' EXIT
   # Use our just-built runner instead of fetching an unpublished release.
-  sed -i "s|^    image: .*|    image: $image|" compose.yaml
+  # Compose merges the override on both macOS and Linux.
+  printf 'services:\n  smoke:\n    image: "%s"\n' "$image" > compose.override.yaml
   echo '    local_path: /demo' >> checks.yaml
   mkdir "$SMOKE_RESULTS"
   docker compose config --quiet

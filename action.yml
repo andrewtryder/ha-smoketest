@@ -17,6 +17,10 @@ outputs:
 runs:
   using: composite
   steps:
+    - uses: astral-sh/setup-uv@36300bab3f61b84e19f32b6bd26b7897f3c7e951 # v10.4.2
+      with:
+        version: "0.14.0"
+        enable-cache: false
     - id: check
       shell: bash
       env:
@@ -27,8 +31,9 @@ runs:
         set -euo pipefail
         work=$(mktemp -d "$RUNNER_TEMP/ha-smoketest.XXXXXXXX")
         echo "summary=$work/results/summary.json" >> "$GITHUB_OUTPUT"
-        python3 -I -m venv "$work/venv"
-        "$work/venv/bin/python" -I -m pip install --disable-pip-version-check "$GITHUB_ACTION_PATH"
+        # Always use the action's lockfile, independent of the caller's Python project.
+        UV_PROJECT_ENVIRONMENT="$work/venv" uv sync --directory "$GITHUB_ACTION_PATH" \
+          --locked --no-editable --no-config --python 3.13
         args=(--ha "$HA_VERSION" --results-dir "$work/results")
         if [[ -n "$CHECK_DOMAIN" ]]; then
           args+=(--domain "$CHECK_DOMAIN")

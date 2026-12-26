@@ -19,6 +19,9 @@ Issues = "https://github.com/andrewtryder/ha-smoketest/issues"
 [project.scripts]
 ha-smoketest = "ha_smoketest.cli:main"
 
+[dependency-groups]
+docker = ["tzdata"]
+
 [tool.setuptools]
 include-package-data = false
 packages = ["ha_smoketest"]

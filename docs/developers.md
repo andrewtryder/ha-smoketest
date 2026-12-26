@@ -4,6 +4,19 @@ Use a trusted checkout with a standard HACS layout. The runner checks the
 working tree, including uncommitted changes. It never needs your home
 Home Assistant URL or token. These commands target v0.4.0.
 
+## Alternative installations
+
+Use `uvx` for a single run or `uv tool install` for a persistent command as
+shown in the [quick start](../README.md#test-your-hacs-integration).
+Existing pipx users can run `pipx install git+https://github.com/andrewtryder/ha-smoketest.git@v0.4.0`.
+With pip, activate a dedicated virtual environment in a runner checkout and
+run `python -m pip install -e .`.
+
+These installations resolve dependencies from the package metadata.
+For the exact runner dependencies used by CI, clone ha-smoketest, run
+`uv sync --locked`, then `uv run --locked ha-smoketest check ../my-integration`.
+Home Assistant installs each integration's own requirements inside the test container.
+
 ## Local checkout
 
 Install [the CLI](../README.md#test-your-hacs-integration) once. From the
@@ -48,7 +61,8 @@ reporting. Use a fresh output directory in CI to avoid reading an old result.
 
 Add the following to `.github/workflows/smoke.yml` in your integration.
 Use a disposable GitHub-hosted Linux runner with Docker and Python 3.11+.
-The action tests the checked-out code on every pull request and needs no
+The action installs the runner from its own lockfile in a temporary
+environment. It tests the checked-out code on every pull request and needs no
 vendor secrets. Avoid running untrusted pull requests on your own Docker host.
 
 ```yaml

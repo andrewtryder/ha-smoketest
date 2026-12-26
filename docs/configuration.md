@@ -11,7 +11,7 @@ unlisted repositories or combines the files. Review your config before using it.
 To check the collection directly, without changing your private configuration:
 
 ```sh
-.venv/bin/ha-smoketest check-env --config examples/collection.yaml --include-disabled --env-root ~/code
+uv run --locked ha-smoketest check-env --config examples/collection.yaml --include-disabled --env-root ~/code
 ```
 
 To use your own repos, copy the collection if you do not already have a config.
@@ -20,8 +20,8 @@ integrations. The following commands preserve an existing config.
 
 ```sh
 test -e smoketest.yaml || cp examples/collection.yaml smoketest.yaml
-.venv/bin/ha-smoketest validate
-.venv/bin/ha-smoketest check-env --include-disabled
+uv run --locked ha-smoketest validate
+uv run --locked ha-smoketest check-env --include-disabled
 ```
 
 The offline check reports missing **names** and exits 1 for missing required
