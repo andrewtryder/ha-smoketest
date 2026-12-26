@@ -79,8 +79,10 @@ integrations:
 
     def test_teardown_when_start_fails(self):
         with patch.object(runtime, "docker", side_effect=["", "", TimeoutError(), ""]) as docker:
-            with self.assertRaises(TimeoutError), runtime.container(self.base, self.cfg["homeassistant"]):
+            with self.assertRaises(Failure) as ctx, runtime.container(self.base, self.cfg["homeassistant"]):
                 self.fail()
+        self.assertEqual(ctx.exception.category, "ha_startup_failure")
+        self.assertEqual(ctx.exception.reason, "docker start failed")
         self.assertEqual(docker.call_args.args[:3], ("rm", "--force", "--volumes"))
 
     def test_flow_errors_no_retry(self):
@@ -127,7 +129,7 @@ integrations:
     def test_skips(self):
         ha = HomeAssistant("http://127.0.0.1")
         ha.call = Mock(return_value={"type": "form", "step_id": "user", "flow_id": "abc"})
-        row = {}
+        row = {"domain": "demo", "entities": {}}
         with patch.dict(os.environ, {}, clear=True):
             cli.check_entry(ha, "container", self.cfg["integrations"]["example/demo"], row, 10)
         self.assertEqual(row["status"], "SKIPPED")
@@ -202,9 +204,26 @@ integrations:
             self.assertEqual(cli.run(self.cfg, self.base), 1)
         report = (self.base / "smoketest-results/summary.json").read_text()
         self.assertEqual(submitted, [{"password": "synthetic-secret"}])
-        for token in ("synthetic-secret", "fake-token", "sensor.value"):
+        for token in ("synthetic-secret", "fake-token", "sensor.empty", "sensor.other", "sensor.hidden"):
             self.assertNotIn(token, report + output.getvalue())
+        self.assertNotIn('"42"', report)
+        self.assertNotIn(" 42", output.getvalue())
         bad, good = json.loads(report)["results"]
         self.assertEqual((bad["status"], good["status"]), ("FAIL", "PASS"))
-        self.assertEqual((good["healthy"], good["total"]), (1, 2))
+        self.assertEqual(
+            (good["entities"]["healthy"], good["entities"]["total"]), (1, 2)
+        )
+        self.assertEqual(good["entities"]["unknown"], 1)
+        self.assertEqual(good["entities"]["unavailable"], 0)
+        self.assertEqual(
+            good["required_entities"],
+            [{"entity_id": "sensor.value", "state": "healthy", "passed": True}],
+        )
+        parsed = json.loads(report)
+        self.assertEqual(parsed["schema_version"], "1.0")
+        self.assertEqual(parsed["homeassistant_version"], "test")
+        self.assertIsNotNone(parsed["run_id"])
+        self.assertIsNotNone(parsed["started_at"])
+        self.assertIsNotNone(parsed["finished_at"])
+        self.assertIsNotNone(parsed["duration_seconds"])
         self.assertEqual(calls, ["pull", "create", "start", "port", "logs", "rm"])

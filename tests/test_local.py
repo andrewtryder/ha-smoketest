@@ -109,8 +109,10 @@ integrations:
 
     def test_symlink_cannot_import_secrets(self):
         (self.component / "bad.py").symlink_to(self.repo / ".env")
-        with self.assertRaises(ValueError):
+        with self.assertRaises(runtime.Failure) as ctx:
             runtime.install("example/demo", self.spec, self.staging)
+        self.assertEqual(ctx.exception.category, "download_failure")
+        self.assertIn("symlink", ctx.exception.reason)
         self.assertFalse((self.staging / "demo").exists())
 
     def test_conflicting_sources(self):

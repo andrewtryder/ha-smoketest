@@ -89,12 +89,25 @@ def load(path: Path, only=None, *, include_disabled=False, env_root=None):
     except (ValueError, TypeError, ZoneInfoNotFoundError) as exc:
         raise Invalid("invalid timezone") from exc
     runner = cfg.setdefault("runner", {})
-    fields(runner, "timeout_seconds fail_on_skipped results_dir env_root", "runner")
+    fields(
+        runner,
+        "timeout_seconds fail_on_skipped results_dir env_root prometheus_file environment",
+        "runner",
+    )
     base = path.resolve().parent
     if env_root is not None:
         env_root = local_path(env_root, Path.cwd(), "--env-root")
     elif "env_root" in runner:
         env_root = local_path(runner["env_root"], base, "runner.env_root")
+    if "prometheus_file" in runner:
+        runner["prometheus_file"] = local_path(
+            runner["prometheus_file"], base, "runner.prometheus_file"
+        )
+    if "environment" in runner:
+        check(
+            matches(r"[a-z0-9_-]{1,32}", runner["environment"]),
+            "invalid runner.environment",
+        )
     inferred = set()
     check(number(runner.setdefault("timeout_seconds", 180)), "invalid integration timeout")
     check(type(runner.setdefault("fail_on_skipped", True)) is bool, "invalid skip policy")

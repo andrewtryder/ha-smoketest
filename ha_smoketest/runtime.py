@@ -1,5 +1,7 @@
 """Stage GitHub releases or local components and own one local Docker container."""
 
+from __future__ import annotations
+
 import io
 import json
 import os
@@ -11,13 +13,17 @@ import subprocess
 import zipfile
 from contextlib import contextmanager
 from pathlib import Path
+from typing import Any
+from urllib.error import HTTPError, URLError
 from urllib.request import Request, urlopen
 
 import yaml
 
 from .config import TAG
+from .reporting import Failure
 
 LIMIT = 64 * 1024 * 1024
+_MODULE_RE = re.compile(r"[A-Za-z0-9_.]{1,128}")
 
 
 def extract(data, components, domain):
@@ -33,9 +39,13 @@ def extract(data, components, domain):
                     continue
                 total += item.file_size
                 kind = stat.S_IFMT(item.external_attr >> 16)
-                if (total > LIMIT or kind not in (0, stat.S_IFREG)
-                        or len(parts) < 4 or "\\" in item.filename
-                        or any(p in ("", ".", "..") for p in parts)):
+                if (
+                    total > LIMIT
+                    or kind not in (0, stat.S_IFREG)
+                    or len(parts) < 4
+                    or "\\" in item.filename
+                    or any(p in ("", ".", "..") for p in parts)
+                ):
                     raise ValueError("unsafe release")
                 dest = target.joinpath(*parts[3:])
                 dest.parent.mkdir(parents=True, exist_ok=True)
@@ -65,10 +75,15 @@ def stage_local(repo_root, components, domain, env_file=None):
     def ignore(directory, names):
         if any((Path(directory) / name).is_symlink() for name in names):
             raise ValueError("local component contains a symlink")
-        return {name for name in names if name.startswith(".")
-                or name == "__pycache__" or name.endswith((".pyc", ".pyo", ".env"))
-                or name in ("secrets.yaml", "secrets.yml")
-                or (private_path and (Path(directory) / name).resolve() == private_path)}
+        return {
+            name
+            for name in names
+            if name.startswith(".")
+            or name == "__pycache__"
+            or name.endswith((".pyc", ".pyo", ".env"))
+            or name in ("secrets.yaml", "secrets.yml")
+            or (private_path and (Path(directory) / name).resolve() == private_path)
+        }
 
     def copy_file(src, dst):
         if not stat.S_ISREG(os.lstat(src).st_mode):
@@ -77,8 +92,14 @@ def stage_local(repo_root, components, domain, env_file=None):
 
     target.mkdir()
     try:
-        shutil.copytree(source, target, dirs_exist_ok=True, ignore=ignore,
-                        symlinks=True, copy_function=copy_file)
+        shutil.copytree(
+            source,
+            target,
+            dirs_exist_ok=True,
+            ignore=ignore,
+            symlinks=True,
+            copy_function=copy_file,
+        )
         if any(path.is_symlink() for path in target.rglob("*")):
             raise ValueError("local component contains a symlink")
         validate_component(target, domain)
@@ -98,46 +119,146 @@ def download(url, limit):
 
 def install(repo, spec, components):
     if "local_path" in spec:
-        stage_local(spec["local_path"], components, spec["domain"], spec.get("env_file"))
+        try:
+            stage_local(
+                spec["local_path"], components, spec["domain"], spec.get("env_file")
+            )
+        except Exception as exc:
+            message = str(exc)
+            if message in (
+                "invalid local source",
+                "local component contains a symlink",
+                "unsupported local file",
+                "invalid component",
+            ):
+                raise Failure(
+                    "download_failure",
+                    "Invalid local component",
+                    f"Local component rejected ({message})",
+                ) from exc
+            raise Failure(
+                "download_failure",
+                "Invalid local component",
+                "invalid local component",
+            ) from exc
         return "local"
+
     version = spec["version"]
-    if version == "latest":
-        info = download(f"https://api.github.com/repos/{repo}/releases/latest", 1024 * 1024)
-        version = json.loads(info)["tag_name"]
-        if not re.fullmatch(TAG, version):
-            raise ValueError("unsupported tag")
-    data = download(f"https://codeload.github.com/{repo}/zip/refs/tags/{version}", LIMIT)
-    extract(data, components, spec["domain"])
+    try:
+        if version == "latest":
+            info = download(
+                f"https://api.github.com/repos/{repo}/releases/latest", 1024 * 1024
+            )
+            version = json.loads(info)["tag_name"]
+            if not isinstance(version, str) or not re.fullmatch(TAG, version):
+                raise Failure(
+                    "download_failure",
+                    "Invalid release tag",
+                    "Unsupported release tag in GitHub response",
+                )
+        data = download(
+            f"https://codeload.github.com/{repo}/zip/refs/tags/{version}", LIMIT
+        )
+        extract(data, components, spec["domain"])
+    except Failure:
+        raise
+    except HTTPError as exc:
+        raise Failure(
+            "download_failure",
+            "Integration download failed",
+            f"release HTTP {exc.code}",
+            {"http_status": exc.code},
+        ) from exc
+    except (URLError, OSError, TimeoutError) as exc:
+        raise Failure(
+            "download_failure",
+            "Integration download failed",
+            "network error downloading release",
+        ) from exc
+    except Exception as exc:
+        message = str(exc)
+        if message in ("response too large", "unsafe release", "invalid component"):
+            raise Failure(
+                "download_failure",
+                "Invalid release archive",
+                f"Invalid release archive ({message})",
+            ) from exc
+        raise Failure(
+            "download_failure",
+            "Integration download failed",
+            "download or invalid release",
+        ) from exc
     return version
 
 
 def docker(*args, timeout=60):
     return subprocess.run(
-        ["docker", *args], stdout=subprocess.PIPE, check=True, timeout=timeout,
+        ["docker", *args],
+        stdout=subprocess.PIPE,
+        check=True,
+        timeout=timeout,
         stderr=subprocess.STDOUT if args[0] == "logs" else subprocess.PIPE,
-        encoding="utf-8", errors="replace",
+        encoding="utf-8",
+        errors="replace",
     ).stdout.strip()
 
 
 @contextmanager
 def container(root: Path, settings):
     config = root / "configuration.yaml"
-    config.write_text(yaml.safe_dump({
-        "homeassistant": {"time_zone": settings["timezone"]},
-        "default_config": {},
-    }))
+    config.write_text(
+        yaml.safe_dump(
+            {
+                "homeassistant": {"time_zone": settings["timezone"]},
+                "default_config": {},
+            }
+        )
+    )
     name = "ha-smoketest-" + secrets.token_hex(10)
     image = "ghcr.io/home-assistant/home-assistant:" + settings["version"]
-    docker("pull", image, timeout=900)
+    try:
+        docker("pull", image, timeout=900)
+    except (subprocess.SubprocessError, OSError) as exc:
+        raise Failure(
+            "ha_startup_failure",
+            "Home Assistant image pull failed",
+            "docker pull failed",
+        ) from exc
+
     created = False
     try:
-        docker("create", "--name", name, "--publish", "127.0.0.1::8123",
-               "--volume", "/config",
-               "--mount", f"type=bind,src={config},dst=/config/configuration.yaml,readonly",
-               "--mount", f"type=bind,src={root / 'custom_components'},dst=/config/custom_components,readonly",
-               image)
-        created = True
-        docker("start", name)
+        try:
+            docker(
+                "create",
+                "--name",
+                name,
+                "--publish",
+                "127.0.0.1::8123",
+                "--volume",
+                "/config",
+                "--mount",
+                f"type=bind,src={config},dst=/config/configuration.yaml,readonly",
+                "--mount",
+                f"type=bind,src={root / 'custom_components'},dst=/config/custom_components,readonly",
+                image,
+            )
+            created = True
+        except (subprocess.SubprocessError, OSError) as exc:
+            raise Failure(
+                "ha_startup_failure",
+                "Home Assistant container creation failed",
+                "docker create failed",
+            ) from exc
+
+        try:
+            docker("start", name)
+        except (subprocess.SubprocessError, OSError) as exc:
+            raise Failure(
+                "ha_startup_failure",
+                "Home Assistant container start failed",
+                "docker start failed",
+            ) from exc
+
         address = docker("port", name, "8123/tcp")
         if not re.fullmatch(r"127\.0\.0\.1:[0-9]+", address):
             raise RuntimeError("unexpected published address")
@@ -146,17 +267,77 @@ def container(root: Path, settings):
         try:
             docker("rm", "--force", "--volumes", name)
         except subprocess.CalledProcessError as exc:
-            if created or "No such container" not in exc.stderr:
+            if created or "No such container" not in (exc.stderr or ""):
                 raise
 
 
 def import_component(name, domain):
-    docker("exec", "--workdir", "/config", name, "python3", "-c",
-           "import importlib, sys; importlib.import_module('custom_components.' + sys.argv[1])",
-           domain)
+    script = (
+        "import importlib, sys\n"
+        "try:\n"
+        "    importlib.import_module('custom_components.' + sys.argv[1])\n"
+        "except BaseException as exc:\n"
+        "    detail = type(exc).__name__\n"
+        "    missing = getattr(exc, 'name', None)\n"
+        "    if isinstance(exc, ModuleNotFoundError) and isinstance(missing, str):\n"
+        "        detail += ':' + missing\n"
+        "    print(detail)\n"
+        "    sys.exit(1)\n"
+    )
+    try:
+        docker("exec", "--workdir", "/config", name, "python3", "-c", script, domain)
+    except subprocess.CalledProcessError as exc:
+        raw = (exc.stdout or "").strip().splitlines()
+        summary = raw[-1] if raw else ""
+        if ":" in summary:
+            err_type, mod = summary.split(":", 1)
+            if _MODULE_RE.fullmatch(err_type) and _MODULE_RE.fullmatch(mod):
+                raise Failure(
+                    "import_failure",
+                    "Import failure",
+                    f"Import failed ({err_type}: {mod})",
+                    {"error_type": err_type, "missing_module": mod},
+                ) from exc
+        if _MODULE_RE.fullmatch(summary):
+            raise Failure(
+                "import_failure",
+                "Import failure",
+                f"Import failed ({summary})",
+                {"error_type": summary},
+            ) from exc
+        raise Failure(
+            "import_failure",
+            "Import failure",
+            "Import failed in Home Assistant container",
+        ) from exc
+
+
+def scan_log_errors(name, domains) -> dict[str, dict[str, Any]]:
+    """Return sanitized per-domain ERROR counts and logger names from Docker logs."""
+    if not domains:
+        return {}
+    lines = docker("logs", name)
+    domain_alt = "|".join(re.escape(d) for d in domains)
+    pattern = re.compile(
+        rf"^.*\bERROR\b.*\b(?P<logger>custom_components\.(?P<domain>{domain_alt})(?:\.[A-Za-z0-9_]+)*)\b",
+        re.M,
+    )
+    counts: dict[str, int] = {}
+    loggers: dict[str, set[str]] = {}
+    for match in pattern.finditer(lines):
+        domain = match.group("domain")
+        logger = match.group("logger")
+        counts[domain] = counts.get(domain, 0) + 1
+        loggers.setdefault(domain, set()).add(logger)
+    return {
+        domain: {
+            "count": counts[domain],
+            "loggers": sorted(loggers[domain]),
+        }
+        for domain in counts
+    }
 
 
 def log_errors(name, domains):
-    lines = docker("logs", name)
-    return {d for d in domains if re.search(
-        rf"^.*\bERROR\b.*\bcustom_components\.{re.escape(d)}\b", lines, re.M)}
+    """Backward-compatible set of domains that logged ERROR lines."""
+    return set(scan_log_errors(name, domains))

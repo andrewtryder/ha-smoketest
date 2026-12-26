@@ -1,0 +1,438 @@
+"""Structured diagnostics, versioned summary JSON, and optional Prometheus metrics."""
+
+from __future__ import annotations
+
+import json
+import os
+import re
+import tempfile
+import uuid
+from dataclasses import dataclass, field
+from datetime import datetime, timezone
+from pathlib import Path
+from typing import Any
+
+SCHEMA_VERSION = "1.0"
+
+_SAFE_CODE_RE = re.compile(r"[A-Za-z0-9_.-]{1,64}")
+_PROM_LAST_SUCCESS_RE = re.compile(
+    r'^ha_smoketest_last_success_timestamp_seconds\{([^}]*)\}\s+([0-9]+(?:\.[0-9]+)?(?:[eE][+-]?[0-9]+)?)$'
+)
+_PROM_LABEL_RE = re.compile(r'([a-zA-Z_][a-zA-Z0-9_]*)="((?:[^"\\]|\\.)*)"')
+
+
+class Failure(Exception):
+    """Structured, sanitized failure safe for console output and reports."""
+
+    def __init__(
+        self,
+        category_or_reason: str,
+        title: str | None = None,
+        reason: str | None = None,
+        details: dict[str, Any] | None = None,
+    ) -> None:
+        if title is None and reason is None:
+            # Backward-compatible single-argument construction.
+            self.category = "config_flow_failure"
+            self.title = category_or_reason
+            self.reason = category_or_reason
+        else:
+            self.category = category_or_reason
+            self.title = title or category_or_reason
+            self.reason = reason or self.title
+        self.details: dict[str, Any] = dict(details) if details else {}
+        super().__init__(self.reason)
+
+
+@dataclass(frozen=True, slots=True)
+class CheckResult:
+    """Sanitized outcome of a single integration setup and readiness check."""
+
+    config_entry_state: str
+    setup_duration_seconds: float
+    entities_total: int
+    entities_healthy: int
+    entities_unknown: int
+    entities_unavailable: int
+    required_entities: list[dict[str, Any]] = field(default_factory=list)
+
+
+def safe_code(value: Any) -> str | None:
+    """Return value only when it matches a safe identifier/code pattern."""
+    if isinstance(value, str) and _SAFE_CODE_RE.fullmatch(value):
+        return value
+    return None
+
+
+def utc_now() -> datetime:
+    """Return the current UTC timestamp."""
+    return datetime.now(timezone.utc)
+
+
+def iso_utc(ts: datetime) -> str:
+    """Format a UTC datetime as RFC 3339 / ISO-8601 with trailing Z."""
+    return ts.astimezone(timezone.utc).strftime("%Y-%m-%dT%H:%M:%S.%fZ")
+
+
+def detect_environment(override: str | None = None) -> str:
+    """Determine execution environment label without leaking host details."""
+    if override:
+        return override
+    if os.environ.get("CIRCLECI", "").lower() == "true":
+        return "circleci"
+    if os.environ.get("GITHUB_ACTIONS", "").lower() == "true":
+        return "github_actions"
+    return "local"
+
+
+def new_report(started_at: datetime, environment: str) -> dict[str, Any]:
+    """Create an empty versioned run report."""
+    return {
+        "schema_version": SCHEMA_VERSION,
+        "run_id": str(uuid.uuid4()),
+        "started_at": iso_utc(started_at),
+        "finished_at": None,
+        "duration_seconds": None,
+        "environment": environment,
+        "homeassistant_version": None,
+        "phase": "preparation",
+        "status": "ERROR",
+        "exit_code": 2,
+        "infrastructure_error": None,
+        "results": [],
+    }
+
+
+def new_result_row(repo: str, domain: str) -> dict[str, Any]:
+    """Create a normalized per-integration result record."""
+    return {
+        "repo": repo,
+        "domain": domain,
+        "release": None,
+        "status": "NOT_RUN",
+        "failure_category": None,
+        "reason": "",
+        "setup_duration_seconds": None,
+        "duration_seconds": None,
+        "config_entry_state": None,
+        "entities": {
+            "total": 0,
+            "healthy": 0,
+            "unknown": 0,
+            "unavailable": 0,
+        },
+        "required_entities": [],
+        "diagnostics": {},
+    }
+
+
+def format_result_block(row: dict[str, Any]) -> str:
+    """Render one integration result with actionable, sanitized diagnostics."""
+    domain = row["domain"]
+    release = row.get("release") or "-"
+    status = row["status"]
+    header = f"{domain} {release} {status}"
+    entities = row.get("entities") or {}
+    healthy = entities.get("healthy", 0)
+    total = entities.get("total", 0)
+
+    if status == "PASS":
+        return f"{header} ({healthy}/{total} healthy entities)"
+    if status == "IMPORTED":
+        return f"{header} ({row.get('reason') or 'setup not tested'})"
+    if status == "SKIPPED":
+        return f"{header} ({row.get('reason') or 'skipped'})"
+
+    # FAIL or NOT_RUN: emit structured multi-line block.
+    diag = row.get("diagnostics") or {}
+    lines = [header]
+    title = diag.get("title") or _default_title(row.get("failure_category"), status)
+    lines.append(f"  Failure: {title}")
+
+    reason = row.get("reason") or ""
+    if "timeout_seconds" in diag:
+        lines.append(f"  Timeout: {diag['timeout_seconds']} seconds")
+    if row.get("config_entry_state"):
+        lines.append(f"  Config entry: {row['config_entry_state']}")
+    if diag.get("entities_checked"):
+        lines.append(f"  Healthy entities: {healthy}/{total}")
+        if (
+            diag.get("min_entities_expected") is not None
+            and healthy < diag["min_entities_expected"]
+        ):
+            lines.append(f"  Minimum required: {diag['min_entities_expected']}")
+
+    failing_required = [
+        req for req in (row.get("required_entities") or []) if not req.get("passed")
+    ]
+    for req in failing_required:
+        lines.append(f"  Required entity: {req['entity_id']}")
+        lines.append(f"  State: {req['state']}")
+
+    if diag.get("log_error_count"):
+        loggers = ", ".join(diag.get("log_error_loggers") or [])
+        suffix = f" ({loggers})" if loggers else ""
+        lines.append(f"  Log errors: {diag['log_error_count']}{suffix}")
+
+    if reason and not _reason_redundant(row, title, failing_required):
+        lines.append(f"  Details: {reason}")
+    return "\n".join(lines)
+
+
+def _default_title(category: str | None, status: str) -> str:
+    titles = {
+        "download_failure": "Integration download failure",
+        "import_failure": "Import failure",
+        "ha_startup_failure": "Home Assistant startup failure",
+        "auth_failure": "Authentication failure",
+        "unexpected_step": "Unexpected configuration step",
+        "config_flow_failure": "Configuration flow failure",
+        "config_entry_setup_failure": "Config entry setup failure",
+        "config_entry_setup_timeout": "Config entry setup timeout",
+        "entity_readiness_timeout": "Entity readiness timeout",
+        "log_error": "Integration logged errors",
+        "api_error": "Home Assistant API error",
+    }
+    if category in titles:
+        return titles[category]
+    return "Test not run" if status == "NOT_RUN" else "Integration check failed"
+
+
+def _reason_redundant(
+    row: dict[str, Any], title: str, failing_required: list[dict[str, Any]]
+) -> bool:
+    reason = row.get("reason") or ""
+    if not reason or reason == title:
+        return True
+    category = row.get("failure_category")
+    if category == "entity_readiness_timeout" and failing_required:
+        return True
+    if category == "log_error" and (row.get("diagnostics") or {}).get("log_error_count"):
+        return True
+    return False
+
+
+def save_summary(report: dict[str, Any], folder: Path) -> Path:
+    """Atomically write summary.json inside folder."""
+    folder.mkdir(parents=True, exist_ok=True)
+    target = folder / "summary.json"
+    with tempfile.NamedTemporaryFile(
+        mode="w", encoding="utf-8", dir=folder, delete=False
+    ) as out:
+        json.dump(report, out, indent=2)
+        out.write("\n")
+        tmp_name = out.name
+    try:
+        os.chmod(tmp_name, 0o644)
+        os.replace(tmp_name, target)
+    except BaseException:
+        try:
+            os.unlink(tmp_name)
+        except OSError:
+            pass
+        raise
+    return target
+
+
+def _escape_prom_label(value: str) -> str:
+    return value.replace("\\", "\\\\").replace('"', '\\"').replace("\n", "\\n")
+
+
+def _format_prom_value(value: float | int) -> str:
+    if isinstance(value, bool):
+        return "1" if value else "0"
+    if isinstance(value, int):
+        return str(value)
+    return f"{value:.3f}".rstrip("0").rstrip(".") or "0"
+
+
+def _parse_iso_epoch(value: str | None) -> float | None:
+    if not value:
+        return None
+    try:
+        parsed = datetime.fromisoformat(value.replace("Z", "+00:00"))
+    except ValueError:
+        return None
+    return parsed.timestamp()
+
+
+def read_previous_last_success(path: Path) -> dict[tuple[str, str], float]:
+    """Read prior last-success timestamps from an existing metrics.prom file."""
+    previous: dict[tuple[str, str], float] = {}
+    try:
+        content = path.read_text(encoding="utf-8")
+    except OSError:
+        return previous
+    for raw_line in content.splitlines():
+        line = raw_line.strip()
+        match = _PROM_LAST_SUCCESS_RE.match(line)
+        if not match:
+            continue
+        labels = dict(_PROM_LABEL_RE.findall(match.group(1)))
+        integration = labels.get("integration")
+        environment = labels.get("environment")
+        if not integration or not environment:
+            continue
+        try:
+            previous[(integration, environment)] = float(match.group(2))
+        except ValueError:
+            continue
+    return previous
+
+
+def render_prometheus(
+    report: dict[str, Any],
+    previous_last_success: dict[tuple[str, str], float] | None = None,
+) -> str:
+    """Render report metrics in Prometheus text exposition format 0.0.4.
+
+    Uses only stable, low-cardinality labels (integration, environment).
+    Never emits credentials, entity IDs, run IDs, timestamps, or error text as labels.
+    """
+    env = str(report.get("environment") or "local")
+    prior = previous_last_success or {}
+    finish_epoch = _parse_iso_epoch(report.get("finished_at"))
+
+    series: dict[str, tuple[str, list[str]]] = {
+        "ha_smoketest_success": (
+            "Whether the integration smoke test passed (1=pass, 0=fail; omitted when skipped).",
+            [],
+        ),
+        "ha_smoketest_skipped": (
+            "Whether the integration smoke test was skipped (1=skipped, 0=executed).",
+            [],
+        ),
+        "ha_smoketest_duration_seconds": (
+            "Total duration of the integration smoke test in seconds.",
+            [],
+        ),
+        "ha_smoketest_setup_duration_seconds": (
+            "Duration from config flow start until config entry loaded in seconds.",
+            [],
+        ),
+        "ha_smoketest_entities_total": (
+            "Total enabled entities registered for the integration.",
+            [],
+        ),
+        "ha_smoketest_entities_healthy": (
+            "Count of enabled entities with healthy states.",
+            [],
+        ),
+        "ha_smoketest_entities_unavailable": (
+            "Count of enabled entities currently in the unavailable state.",
+            [],
+        ),
+        "ha_smoketest_last_run_timestamp_seconds": (
+            "Unix timestamp of the most recent non-skipped smoke test execution.",
+            [],
+        ),
+        "ha_smoketest_last_success_timestamp_seconds": (
+            "Unix timestamp of the most recent passing smoke test execution.",
+            [],
+        ),
+        "ha_smoketest_run_duration_seconds": (
+            "Total execution duration of the ha-smoketest run in seconds.",
+            [],
+        ),
+    }
+
+    results = sorted(
+        report.get("results") or [], key=lambda item: str(item.get("domain", ""))
+    )
+    esc_env = _escape_prom_label(env)
+
+    for row in results:
+        domain = str(row.get("domain") or "")
+        if not domain:
+            continue
+        esc_domain = _escape_prom_label(domain)
+        labels = f'integration="{esc_domain}",environment="{esc_env}"'
+        status = row.get("status")
+        is_skipped = status == "SKIPPED"
+        is_pass = status in ("PASS", "IMPORTED")
+
+        series["ha_smoketest_skipped"][1].append(
+            f"ha_smoketest_skipped{{{labels}}} {1 if is_skipped else 0}"
+        )
+
+        # Omit success metric on SKIPPED so skips do not look like failures.
+        if not is_skipped:
+            series["ha_smoketest_success"][1].append(
+                f"ha_smoketest_success{{{labels}}} {1 if is_pass else 0}"
+            )
+            if finish_epoch is not None:
+                series["ha_smoketest_last_run_timestamp_seconds"][1].append(
+                    f"ha_smoketest_last_run_timestamp_seconds{{{labels}}} {_format_prom_value(finish_epoch)}"
+                )
+
+        if not is_skipped and row.get("duration_seconds") is not None:
+            series["ha_smoketest_duration_seconds"][1].append(
+                f"ha_smoketest_duration_seconds{{{labels}}} {_format_prom_value(float(row['duration_seconds']))}"
+            )
+
+        if row.get("setup_duration_seconds") is not None:
+            series["ha_smoketest_setup_duration_seconds"][1].append(
+                f"ha_smoketest_setup_duration_seconds{{{labels}}} {_format_prom_value(float(row['setup_duration_seconds']))}"
+            )
+
+        diag = row.get("diagnostics") or {}
+        if diag.get("entities_checked"):
+            entities = row.get("entities") or {}
+            series["ha_smoketest_entities_total"][1].append(
+                f"ha_smoketest_entities_total{{{labels}}} {int(entities.get('total', 0))}"
+            )
+            series["ha_smoketest_entities_healthy"][1].append(
+                f"ha_smoketest_entities_healthy{{{labels}}} {int(entities.get('healthy', 0))}"
+            )
+            series["ha_smoketest_entities_unavailable"][1].append(
+                f"ha_smoketest_entities_unavailable{{{labels}}} {int(entities.get('unavailable', 0))}"
+            )
+
+        last_success: float | None = None
+        if is_pass and finish_epoch is not None:
+            last_success = finish_epoch
+        elif (domain, env) in prior:
+            last_success = prior[(domain, env)]
+        if last_success is not None:
+            series["ha_smoketest_last_success_timestamp_seconds"][1].append(
+                f"ha_smoketest_last_success_timestamp_seconds{{{labels}}} {_format_prom_value(last_success)}"
+            )
+
+    if report.get("duration_seconds") is not None:
+        series["ha_smoketest_run_duration_seconds"][1].append(
+            f'ha_smoketest_run_duration_seconds{{environment="{esc_env}"}} {_format_prom_value(float(report["duration_seconds"]))}'
+        )
+
+    blocks: list[str] = []
+    for metric_name, (help_text, samples) in series.items():
+        if not samples:
+            continue
+        lines = [
+            f"# HELP {metric_name} {help_text}",
+            f"# TYPE {metric_name} gauge",
+            *samples,
+        ]
+        blocks.append("\n".join(lines))
+    return ("\n\n".join(blocks) + "\n") if blocks else ""
+
+
+def write_prometheus(report: dict[str, Any], path: Path) -> Path:
+    """Atomically write Prometheus exposition metrics while preserving last-success."""
+    previous = read_previous_last_success(path)
+    content = render_prometheus(report, previous_last_success=previous)
+    path.parent.mkdir(parents=True, exist_ok=True)
+    with tempfile.NamedTemporaryFile(
+        mode="w", encoding="utf-8", dir=path.parent, delete=False
+    ) as out:
+        out.write(content)
+        tmp_name = out.name
+    try:
+        os.chmod(tmp_name, 0o644)
+        os.replace(tmp_name, path)
+    except BaseException:
+        try:
+            os.unlink(tmp_name)
+        except OSError:
+            pass
+        raise
+    return path

@@ -1,37 +1,108 @@
 """Command line and reporting. Never print raw API responses or Docker output."""
 
-import argparse
-import json
-import os
+from __future__ import annotations
+
 import signal
 import sys
 import tempfile
+import time
+import argparse
 from pathlib import Path
 from urllib.error import HTTPError
 
-from . import runtime
+from . import reporting, runtime
 from .config import Invalid, Missing, environment, load, variables
 from .homeassistant import Failure, HomeAssistant
 
 
+def _apply_failure(row, exc: Failure) -> None:
+    row["status"] = "FAIL"
+    row["failure_category"] = exc.category
+    row["reason"] = exc.reason
+    details = dict(exc.details)
+    if "config_entry_state" in details:
+        row["config_entry_state"] = details.pop("config_entry_state")
+    if "setup_duration_seconds" in details:
+        row["setup_duration_seconds"] = details.pop("setup_duration_seconds")
+    if "required_entities" in details:
+        row["required_entities"] = details.pop("required_entities")
+    if "entities_total" in details:
+        row["entities"] = {
+            "total": details.pop("entities_total"),
+            "healthy": details.pop("entities_healthy"),
+            "unknown": details.pop("entities_unknown"),
+            "unavailable": details.pop("entities_unavailable"),
+        }
+    row["diagnostics"] = {
+        "title": exc.title,
+        **details,
+    }
+
+
 def check_entry(ha, name, spec, row, timeout):
+    start = time.monotonic()
     try:
         if spec["setup"] == "install_only":
             runtime.import_component(name, spec["domain"])
-            row.update(status="IMPORTED", reason="setup not tested")
+            row["status"] = "IMPORTED"
+            row["reason"] = "setup not tested"
             return
-        good, total = ha.check(spec, timeout)
-        row.update(status="PASS", healthy=good, total=total, reason="")
+        result = ha.check(spec, timeout)
+        row["status"] = "PASS"
+        row["reason"] = ""
+        row["failure_category"] = None
+        row["config_entry_state"] = result.config_entry_state
+        row["setup_duration_seconds"] = result.setup_duration_seconds
+        row["entities"] = {
+            "total": result.entities_total,
+            "healthy": result.entities_healthy,
+            "unknown": result.entities_unknown,
+            "unavailable": result.entities_unavailable,
+        }
+        row["required_entities"] = result.required_entities
+        row["diagnostics"] = {"entities_checked": True}
     except Missing as exc:
-        row.update(status="SKIPPED", reason=f"missing environment variable {exc}")
-    except (Invalid, Failure) as exc:
-        row.update(status="FAIL", reason=str(exc))
+        row["status"] = "SKIPPED"
+        row["failure_category"] = None
+        row["reason"] = f"missing environment variable {exc}"
+    except Failure as exc:
+        _apply_failure(row, exc)
+    except Invalid as exc:
+        _apply_failure(
+            row,
+            Failure("config_flow_failure", "Invalid configuration", str(exc)),
+        )
     except TimeoutError:
-        row.update(status="FAIL", reason="setup or entity timeout")
+        _apply_failure(
+            row,
+            Failure(
+                "config_entry_setup_timeout",
+                "Config entry setup timeout",
+                f"Setup timed out after {timeout} seconds",
+                {"timeout_seconds": timeout},
+            ),
+        )
     except HTTPError as exc:
-        row.update(status="FAIL", reason=f"Home Assistant HTTP {exc.code}")
+        _apply_failure(
+            row,
+            Failure(
+                "api_error",
+                "Home Assistant API error",
+                f"Home Assistant HTTP {exc.code}",
+                {"http_status": exc.code},
+            ),
+        )
     except Exception:
-        row.update(status="FAIL", reason="import or Home Assistant API error")
+        _apply_failure(
+            row,
+            Failure(
+                "api_error",
+                "Home Assistant API error",
+                "import or Home Assistant API error",
+            ),
+        )
+    finally:
+        row["duration_seconds"] = round(time.monotonic() - start, 3)
 
 
 def execute(cfg, root, report):
@@ -39,15 +110,36 @@ def execute(cfg, root, report):
     components.mkdir()
     ready = []
     for repo, spec in cfg["integrations"].items():
-        row = {"repo": repo, "domain": spec["domain"], "status": "NOT_RUN", "reason": ""}
+        row = reporting.new_result_row(repo, spec["domain"])
         report["results"].append(row)
+        stage_start = time.monotonic()
         try:
             row["release"] = runtime.install(repo, spec, components)
+        except Failure as exc:
+            _apply_failure(row, exc)
+            row["duration_seconds"] = round(time.monotonic() - stage_start, 3)
         except HTTPError as exc:
-            row.update(status="FAIL", reason=f"release HTTP {exc.code}")
+            _apply_failure(
+                row,
+                Failure(
+                    "download_failure",
+                    "Integration download failed",
+                    f"release HTTP {exc.code}",
+                    {"http_status": exc.code},
+                ),
+            )
+            row["duration_seconds"] = round(time.monotonic() - stage_start, 3)
         except Exception:
-            reason = "invalid local component" if "local_path" in spec else "download or invalid release"
-            row.update(status="FAIL", reason=reason)
+            reason = (
+                "invalid local component"
+                if "local_path" in spec
+                else "download or invalid release"
+            )
+            _apply_failure(
+                row,
+                Failure("download_failure", "Integration download failed", reason),
+            )
+            row["duration_seconds"] = round(time.monotonic() - stage_start, 3)
         else:
             ready.append((spec, row))
     if not ready:
@@ -56,33 +148,59 @@ def execute(cfg, root, report):
     with runtime.container(root, cfg["homeassistant"]) as (name, url):
         report["phase"] = "Home Assistant onboarding"
         ha = HomeAssistant(url)
-        report["homeassistant"] = ha.onboard(cfg["homeassistant"]["startup_timeout_seconds"])
+        report["homeassistant_version"] = ha.onboard(
+            cfg["homeassistant"]["startup_timeout_seconds"]
+        )
         report["phase"] = "integration checks"
         for spec, row in ready:
             check_entry(ha, name, spec, row, cfg["runner"]["timeout_seconds"])
         report["phase"] = "log scan"
-        errors = runtime.log_errors(name, [row["domain"] for _, row in ready])
+        errors = runtime.scan_log_errors(name, [row["domain"] for _, row in ready])
         for _, row in ready:
-            if row["domain"] in errors and row["status"] != "FAIL":
-                row.update(status="FAIL", reason="integration logged an error")
+            info = errors.get(row["domain"])
+            if not info:
+                continue
+            row.setdefault("diagnostics", {})["log_error_count"] = info["count"]
+            row["diagnostics"]["log_error_loggers"] = info["loggers"]
+            if row["status"] != "FAIL":
+                row["status"] = "FAIL"
+                row["failure_category"] = "log_error"
+                row["reason"] = "integration logged an error"
+                row["diagnostics"]["title"] = "Integration logged errors"
         report["phase"] = "Docker teardown"
 
 
 def save(report, folder):
-    folder.mkdir(parents=True, exist_ok=True)
-    with tempfile.NamedTemporaryFile(mode="w", dir=folder, delete=False) as out:
-        json.dump(report, out, indent=2)
-        out.write("\n")
-    os.replace(out.name, folder / "summary.json")
+    """Atomically write summary.json inside folder."""
+    return reporting.save_summary(report, folder)
 
 
-def run(cfg, base):
-    report = {"results": [], "phase": "preparation"}
+def run(cfg, base, *, prometheus_file=None, env_override=None):
+    started_at = reporting.utc_now()
+    start_mono = time.monotonic()
+    env_label = reporting.detect_environment(
+        env_override or cfg["runner"].get("environment")
+    )
+    report = reporting.new_report(started_at, env_label)
     try:
         with tempfile.TemporaryDirectory(prefix="ha-smoketest-") as directory:
             execute(cfg, Path(directory), report)
         report["phase"] = "complete"
+    except Failure as exc:
+        report["infrastructure_error"] = {
+            "category": exc.category,
+            "reason": exc.reason,
+        }
+        print(
+            f"Infrastructure error during {report['phase']}: {exc.reason}",
+            file=sys.stderr,
+        )
+        code = 2
     except (Exception, KeyboardInterrupt):
+        report["infrastructure_error"] = {
+            "category": "infrastructure_error",
+            "reason": f"Infrastructure error during {report['phase']}",
+        }
         print(f"Infrastructure error during {report['phase']}", file=sys.stderr)
         code = 2
     else:
@@ -90,16 +208,30 @@ def run(cfg, base):
         if cfg["runner"]["fail_on_skipped"]:
             failures.add("SKIPPED")
         code = int(any(row["status"] in failures for row in report["results"]))
+
+    finished_at = reporting.utc_now()
+    report["finished_at"] = reporting.iso_utc(finished_at)
+    report["duration_seconds"] = round(time.monotonic() - start_mono, 3)
     report["exit_code"] = code
-    print(f"{'DOMAIN':26} {'RELEASE':16} {'STATUS':10} DETAILS")
+    report["status"] = "PASS" if code == 0 else ("FAIL" if code == 1 else "ERROR")
+
     for row in report["results"]:
-        detail = row["reason"] or f"{row.get('healthy', 0)}/{row.get('total', 0)} entities"
-        print(f"{row['domain']:26} {row.get('release', '-'):16} {row['status']:10} {detail}")
+        print(reporting.format_result_block(row))
+
+    results_dir = base / cfg["runner"]["results_dir"]
     try:
-        save(report, base / cfg["runner"]["results_dir"])
+        save(report, results_dir)
     except OSError:
         print("Unable to write summary", file=sys.stderr)
         return 2
+
+    prom_path = prometheus_file or cfg["runner"].get("prometheus_file")
+    if prom_path is not None:
+        try:
+            reporting.write_prometheus(report, Path(prom_path))
+        except OSError:
+            print("Unable to write Prometheus metrics", file=sys.stderr)
+            return 2
     return code
 
 
@@ -121,7 +253,9 @@ def check_env(cfg):
         if missing:
             code = 1
         if conditional - present:
-            status += " (conditional unset: " + ", ".join(sorted(conditional - present)) + ")"
+            status += (
+                " (conditional unset: " + ", ".join(sorted(conditional - present)) + ")"
+            )
         flag = "" if spec.get("enabled", True) else " [disabled]"
         print(f"{repo}{flag}: {status}")
     return code
@@ -132,16 +266,43 @@ def main(argv=None):
     parser.add_argument("command", choices=("validate", "check-env", "run"))
     parser.add_argument("--config", type=Path, default=Path("smoketest.yaml"))
     parser.add_argument("--only", metavar="OWNER/REPO")
-    parser.add_argument("--env-root", metavar="DIR",
-                        help="look up DIR/<repository>/.env for configured integrations")
-    parser.add_argument("--include-disabled", action="store_true",
-                        help="check-env only: inspect disabled entries without running them")
+    parser.add_argument(
+        "--env-root",
+        metavar="DIR",
+        help="look up DIR/<repository>/.env for configured integrations",
+    )
+    parser.add_argument(
+        "--include-disabled",
+        action="store_true",
+        help="check-env only: inspect disabled entries without running them",
+    )
+    parser.add_argument(
+        "--prometheus-file",
+        type=Path,
+        metavar="PATH",
+        help="run only: write optional Prometheus textfile metrics atomically",
+    )
+    parser.add_argument(
+        "--environment",
+        metavar="NAME",
+        help="run only: override execution environment label (local, circleci, github_actions)",
+    )
     args = parser.parse_args(argv)
     if args.include_disabled and args.command != "check-env":
         parser.error("--include-disabled is only for check-env")
+    if (args.prometheus_file or args.environment) and args.command != "run":
+        parser.error("--prometheus-file and --environment are only for run")
+    if args.environment and not __import__("re").fullmatch(
+        r"[a-z0-9_-]{1,32}", args.environment
+    ):
+        parser.error("--environment must match [a-z0-9_-]{1,32}")
     try:
-        cfg = load(args.config, args.only, include_disabled=args.include_disabled,
-                   env_root=args.env_root)
+        cfg = load(
+            args.config,
+            args.only,
+            include_disabled=args.include_disabled,
+            env_root=args.env_root,
+        )
         if args.command == "check-env":
             return check_env(cfg)
     except Invalid as exc:
@@ -152,6 +313,11 @@ def main(argv=None):
         return 0
     previous = signal.signal(signal.SIGTERM, interrupt)
     try:
-        return run(cfg, args.config.resolve().parent)
+        return run(
+            cfg,
+            args.config.resolve().parent,
+            prometheus_file=args.prometheus_file,
+            env_override=args.environment,
+        )
     finally:
         signal.signal(signal.SIGTERM, previous)

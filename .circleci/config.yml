@@ -1,0 +1,128 @@
+version: 2.1
+
+parameters:
+  config_path:
+    type: string
+    default: smoketest.example.yaml
+    description: Path to the smoketest YAML configuration file.
+  only:
+    type: string
+    default: ""
+    description: Optional OWNER/REPO selector to run a single configured integration.
+  run_live:
+    type: boolean
+    default: false
+    description: Run live credential-free integration checks against external services.
+
+jobs:
+  unit:
+    docker:
+      - image: cimg/python:3.13
+    steps:
+      - checkout
+      - run:
+          name: Install ha-smoketest
+          command: |
+            python3 -m venv .venv
+            .venv/bin/python -m pip install .
+      - run:
+          name: Run unit tests
+          command: .venv/bin/python -m unittest discover -s tests -v
+      - run:
+          name: Validate example configurations
+          command: |
+            .venv/bin/ha-smoketest validate --config smoketest.example.yaml
+            .venv/bin/ha-smoketest validate --config examples/collection.yaml
+      - run:
+          name: Check starter config environment requirements
+          command: .venv/bin/ha-smoketest check-env --config smoketest.example.yaml
+
+  docker-fixture:
+    machine:
+      image: ubuntu-2404:current
+    resource_class: medium
+    steps:
+      - checkout
+      - run:
+          name: Install ha-smoketest
+          command: |
+            python3 -m venv .venv
+            .venv/bin/python -m pip install .
+      - run:
+          name: Run Docker fixture tests
+          command: TEST_DOCKER=1 .venv/bin/python -m unittest discover -s tests -p test_docker.py -v
+
+  live-public-integrations:
+    machine:
+      image: ubuntu-2404:current
+    resource_class: medium
+    steps:
+      - checkout
+      - run:
+          name: Install ha-smoketest
+          command: |
+            python3 -m venv .venv
+            .venv/bin/python -m pip install .
+      - run:
+          name: Validate config and check environment offline
+          environment:
+            SMOKETEST_CONFIG: << pipeline.parameters.config_path >>
+            SMOKETEST_ONLY: << pipeline.parameters.only >>
+          command: |
+            set -- --config "$SMOKETEST_CONFIG"
+            if [ -n "$SMOKETEST_ONLY" ]; then
+              set -- "$@" --only "$SMOKETEST_ONLY"
+            fi
+            .venv/bin/ha-smoketest validate "$@"
+            .venv/bin/ha-smoketest check-env "$@"
+      - run:
+          name: Run live credential-free integrations
+          environment:
+            SMOKETEST_CONFIG: << pipeline.parameters.config_path >>
+            SMOKETEST_ONLY: << pipeline.parameters.only >>
+          command: |
+            set -- --config "$SMOKETEST_CONFIG"
+            if [ -n "$SMOKETEST_ONLY" ]; then
+              set -- "$@" --only "$SMOKETEST_ONLY"
+            fi
+            .venv/bin/ha-smoketest run "$@" --prometheus-file smoketest-results/metrics.prom
+      - run:
+          name: Print sanitized summary and metrics
+          when: always
+          command: |
+            if [ -f smoketest-results/summary.json ]; then
+              echo "--- summary.json ---"
+              cat smoketest-results/summary.json
+            else
+              echo "No summary.json written."
+            fi
+            if [ -f smoketest-results/metrics.prom ]; then
+              echo "--- metrics.prom ---"
+              cat smoketest-results/metrics.prom
+            else
+              echo "No metrics.prom written."
+            fi
+      - store_artifacts:
+          path: smoketest-results/summary.json
+          destination: smoketest-summary.json
+      - store_artifacts:
+          path: smoketest-results/metrics.prom
+          destination: smoketest-metrics.prom
+
+workflows:
+  ci:
+    jobs:
+      - unit
+      - docker-fixture:
+          requires:
+            - unit
+
+  live-smoketest:
+    when:
+      or:
+        - << pipeline.parameters.run_live >>
+        - matches:
+            pattern: "^cci/preflight/.*"
+            value: << pipeline.git.branch >>
+    jobs:
+      - live-public-integrations

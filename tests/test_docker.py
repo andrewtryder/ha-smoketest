@@ -40,7 +40,8 @@ integrations:
                 result = cli.main(["run", "--config", str(path)])
             summary = json.loads((path.parent / "smoketest-results/summary.json").read_text())
             self.assertEqual(result, 0, summary)
-            self.assertEqual(summary["results"][0]["healthy"], 1)
+            self.assertEqual(summary["results"][0]["entities"]["healthy"], 1)
+            self.assertEqual(summary["schema_version"], "1.0")
             name = next(call.args[2] for call in docker.call_args_list if call.args[0] == "create")
             self.assertEqual(runtime.docker("ps", "-aq", "--filter", f"name=^{name}$"), "")
 
@@ -68,4 +69,4 @@ integrations:
             summary = json.loads((root / "smoketest-results/summary.json").read_text())
             self.assertEqual(result, 0, summary)
             self.assertEqual(summary["results"][0]["release"], "local")
-            self.assertEqual(summary["results"][0]["healthy"], 1)
+            self.assertEqual(summary["results"][0]["entities"]["healthy"], 1)
