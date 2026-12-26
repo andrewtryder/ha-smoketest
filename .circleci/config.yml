@@ -9,6 +9,18 @@ parameters:
     type: string
     default: ""
     description: Optional OWNER/REPO selector to run a single configured integration.
+  export_influx:
+    type: boolean
+    default: false
+    description: Write a numeric artifact without publishing it.
+  metrics_environment:
+    type: string
+    default: test
+    description: Deployment environment label for the optional export.
+  suite:
+    type: string
+    default: manual
+    description: Stable suite label for the optional export.
   run_live:
     type: boolean
     default: false
@@ -85,29 +97,39 @@ jobs:
             if [ -n "$SMOKETEST_ONLY" ]; then
               set -- "$@" --only "$SMOKETEST_ONLY"
             fi
-            .venv/bin/ha-smoketest run "$@" --prometheus-file smoketest-results/metrics.prom
+            results=$(mktemp -d)
+            printf 'export RESULTS_DIR=%q\n' "$results" >> "$BASH_ENV"
+            .venv/bin/ha-smoketest run "$@" --results-dir "$results" --prometheus-file "$results/metrics.prom"
+      - when:
+          condition: << pipeline.parameters.export_influx >>
+          steps:
+            - run:
+                name: Export this run for an independent publisher
+                when: always
+                environment:
+                  METRICS_ENVIRONMENT: << pipeline.parameters.metrics_environment >>
+                  SUITE: << pipeline.parameters.suite >>
+                command: |
+                  test -n "${RESULTS_DIR:-}" && test -f "$RESULTS_DIR/summary.json" || exit 1
+                  .venv/bin/ha-smoketest export --input "$RESULTS_DIR/summary.json" \
+                    --runner circleci --environment "$METRICS_ENVIRONMENT" --suite "$SUITE" --max-age-seconds 900 > "$RESULTS_DIR/batch.tmp"
+                  mv "$RESULTS_DIR/batch.tmp" "$RESULTS_DIR/metrics.influx"
       - run:
-          name: Print sanitized summary and metrics
+          name: Collect current reports
           when: always
           command: |
-            if [ -f smoketest-results/summary.json ]; then
-              echo "--- summary.json ---"
-              cat smoketest-results/summary.json
-            else
-              echo "No summary.json written."
-            fi
-            if [ -f smoketest-results/metrics.prom ]; then
-              echo "--- metrics.prom ---"
-              cat smoketest-results/metrics.prom
-            else
-              echo "No metrics.prom written."
+            if [ -n "${RESULTS_DIR:-}" ]; then
+              mkdir /tmp/ha-smoketest-artifacts
+              for file in summary.json metrics.prom metrics.influx; do
+                if [ -f "$RESULTS_DIR/$file" ]; then
+                  cat "$RESULTS_DIR/$file"
+                  cp "$RESULTS_DIR/$file" "/tmp/ha-smoketest-artifacts/smoketest-$file"
+                fi
+              done
             fi
       - store_artifacts:
-          path: smoketest-results/summary.json
-          destination: smoketest-summary.json
-      - store_artifacts:
-          path: smoketest-results/metrics.prom
-          destination: smoketest-metrics.prom
+          path: /tmp/ha-smoketest-artifacts
+          destination: reports
 
 workflows:
   ci:

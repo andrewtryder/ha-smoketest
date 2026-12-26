@@ -4,14 +4,28 @@ Run Home Assistant custom integrations in one disposable Docker container. Get a
 pass/fail summary, then remove the container and its data. Run it from a terminal
 or cron on a machine with a local Docker engine.
 
+[![Latest release](https://img.shields.io/github/v/release/andrewtryder/ha-smoketest?style=flat-square)](https://github.com/andrewtryder/ha-smoketest/releases/latest)
+[![Validation on main](https://img.shields.io/github/actions/workflow/status/andrewtryder/ha-smoketest/test.yml?branch=main&style=flat-square&label=validation)](https://github.com/andrewtryder/ha-smoketest/actions/workflows/test.yml)
+[![License](https://img.shields.io/github/license/andrewtryder/ha-smoketest?style=flat-square)](LICENSE)
+[![Open your Home Assistant instance and open a repository inside the Home Assistant Community Store.](https://my.home-assistant.io/badges/hacs_repository.svg)](https://my.home-assistant.io/redirect/hacs_repository/?owner=andrewtryder&repository=ha-smoketest&category=integration)
+[![Open your Home Assistant instance and start setting up USCCB Daily Readings.](https://my.home-assistant.io/badges/config_flow_start.svg)](https://my.home-assistant.io/redirect/config_flow_start/?domain=usccb_daily_readings)
+
+## What can I do with it?
+
+- Check a collection of integrations from GitHub releases or local checkouts.
+- Exercise config flows, verify entities and catch logged errors on a schedule.
+- Keep results local or [export numeric metrics](docs/monitoring.md) for a dashboard.
+
 **Early development.** Start with the two public examples. They fetch USCCB
 readings and Eversource rates without vendor credentials. A live test depends
 on those services being reachable from your network.
 
-## Quick start
+## Requirements and compatibility
 
 You need Python 3.11 or newer, a local Docker engine with the Docker CLI on
 your PATH, and internet access. These commands assume a Linux shell.
+
+## Quick start
 
 ```sh
 git clone https://github.com/andrewtryder/ha-smoketest.git
@@ -261,7 +275,15 @@ state buckets only: `healthy`, `unknown`, `unavailable`, `empty`, or `missing`):
 }
 ```
 
-### Optional Prometheus metrics and Grafana integration
+### Optional monitoring
+
+See the [monitoring guide](docs/monitoring.md) for cron, CircleCI, offline
+Influx line protocol export, Grafana queries and a guide to writing your own
+publisher. A run records `selection: full` for all enabled checks or
+`selection: partial` with `--only`. Use `run --results-dir PATH` to isolate
+each invocation. No metrics service or account is required.
+
+### Prometheus textfiles
 
 No monitoring stack is required. When you want to feed results into Prometheus
 and Grafana (for example via `node_exporter`'s textfile collector), opt in by
@@ -283,26 +305,29 @@ IDs, run IDs, timestamps, and error text are never used as metric labels.
 
 | Metric | Meaning |
 | --- | --- |
-| `ha_smoketest_success` | `1` for `PASS`/`IMPORTED`, `0` for `FAIL`/`NOT_RUN`; omitted when `SKIPPED` |
+| `ha_smoketest_success` | `1` for `PASS`, `0` for `FAIL`, omitted for all other outcomes |
+| `ha_smoketest_result` | FAIL 0, PASS 1, SKIPPED 2, IMPORTED 3, NOT_RUN 4 |
+| `ha_smoketest_run_exit_code` | 0, 1 or 2 as described below |
+| `ha_smoketest_entities_unknown` | Enabled entities in the `unknown` state |
 | `ha_smoketest_skipped` | `1` for `SKIPPED`, `0` otherwise (distinguishes skips from failures and missing tests) |
 | `ha_smoketest_duration_seconds` | Total integration test duration |
 | `ha_smoketest_setup_duration_seconds` | Config flow start until entry `loaded` |
 | `ha_smoketest_entities_total` | Enabled entities registered for the integration |
 | `ha_smoketest_entities_healthy` | Enabled entities in a healthy state |
 | `ha_smoketest_entities_unavailable` | Enabled entities in the `unavailable` state |
-| `ha_smoketest_last_run_timestamp_seconds` | Unix epoch of the latest non-skipped run |
+| `ha_smoketest_last_run_timestamp_seconds` | Unix epoch of the latest PASS or FAIL |
 | `ha_smoketest_last_success_timestamp_seconds` | Unix epoch of the latest passing run (preserved from the prior metrics file on failure/skip) |
 | `ha_smoketest_run_duration_seconds` | Total run duration (`environment` label only) |
 
 Example output:
 
 ```text
-# HELP ha_smoketest_success Whether the integration smoke test passed (1=pass, 0=fail; omitted when skipped).
+# HELP ha_smoketest_success Whether the integration smoke test passed (1=pass, 0=fail; omitted for other outcomes).
 # TYPE ha_smoketest_success gauge
 ha_smoketest_success{integration="eversource_rates",environment="local"} 1
 ha_smoketest_success{integration="usccb_daily_readings",environment="local"} 1
 
-# HELP ha_smoketest_skipped Whether the integration smoke test was skipped (1=skipped, 0=executed).
+# HELP ha_smoketest_skipped Whether the integration smoke test was skipped (1=skipped, 0=otherwise).
 # TYPE ha_smoketest_skipped gauge
 ha_smoketest_skipped{integration="eversource_rates",environment="local"} 0
 ha_smoketest_skipped{integration="usccb_daily_readings",environment="local"} 0
@@ -326,7 +351,7 @@ To display results in Grafana later:
 3. Build panels or alerts with PromQL such as:
    - Failing integrations: `ha_smoketest_success == 0`
    - Skipped integrations: `ha_smoketest_skipped == 1`
-   - Stale passing runs (>48h): `time() - ha_smoketest_last_success_timestamp_seconds > 172800`
+   - Stale passing runs (>8 days): `time() - ha_smoketest_last_success_timestamp_seconds > 691200`
    - Local vs CI comparison: group by `integration, environment`
 
 | Exit | Meaning |
@@ -382,13 +407,24 @@ gated behind the `live-smoketest` workflow, which runs when `run_live=true`
 (manual triggers via `circleci run trigger --branch main --param run_live=true`
 or external schedules) or via `circleci preflight run`. Configure the target
 file or integration with the `config_path` (default `smoketest.example.yaml`)
-and optional `only` pipeline parameters. Both `smoketest-summary.json` and
+and optional `only` pipeline parameters. Under `reports/`, both `smoketest-summary.json` and
 `smoketest-metrics.prom` are uploaded as artifacts even when a live smoke test
-fails. Do not upload local vendor credentials to CircleCI for public checks.
+fails after writing them. Set `export_influx=true` for a third numeric artifact. Do not upload local vendor credentials to CircleCI for public checks.
 
 Please include the HA version, integration
 tag and sanitized failure reason in bug reports.
 
-## License
+## More documentation
 
-[MIT](LICENSE)
+- [Optional monitoring and publishing](docs/monitoring.md)
+- [Contributing, Conventional Commits and releases](CONTRIBUTING.md)
+- [Security policy](SECURITY.md)
+- [Release history](https://github.com/andrewtryder/ha-smoketest/releases)
+
+## Support and license
+
+Open a [GitHub issue](https://github.com/andrewtryder/ha-smoketest/issues) for
+reproducible problems. This independent community tool uses the [MIT License](LICENSE).
+
+You can support development on [GitHub Sponsors](https://github.com/sponsors/andrewtryder)
+or [Ko-fi](https://ko-fi.com/andrewtryder).
