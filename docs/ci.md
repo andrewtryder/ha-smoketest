@@ -1,5 +1,7 @@
 # CI and cron
 
+For a containerized server, see the [daily Compose cron example](docker.md#schedule-on-a-server).
+
 ## Run every Sunday
 
 For a checkout in `/opt/ha-smoketest`, add this line to the crontab of a user
@@ -11,7 +13,7 @@ prevents concurrent runs. Adjust paths for your installation.
 ```
 
 No daemon or CI account is needed. Cron has its own environment. Use the
-per-integration files below or a private wrapper script outside this
+[per-integration files](configuration.md) or a private wrapper script outside this
 repository. Never put passwords on the command line.
 
 ## GitHub Actions and CircleCI
@@ -23,8 +25,8 @@ The live examples can fail if a provider blocks the runner or the current
 day’s feed has not yet been published.
 
 For CircleCI, [`.circleci/config.yml`](../.circleci/config.yml) runs unit tests
-and the Docker fixture on every push using the `machine` executor (required
-for bind mounts and loopback port access). Live credential-free checks are
+and tests the native and Compose runners on every push. The Docker tests use
+the `machine` executor for a local daemon, bind mounts and loopback access. Live credential-free checks are
 gated behind the `live-smoketest` workflow, which runs when `run_live=true`
 (manual triggers via `circleci run trigger --branch main --param run_live=true`
 or external schedules) or via `circleci preflight run`. Configure the target
@@ -33,4 +35,16 @@ and optional `only` pipeline parameters. Under `reports/`, both `smoketest-summa
 `smoketest-metrics.prom` are uploaded as artifacts even when a live smoke test
 fails after writing them. Set `export_influx=true` for a third numeric artifact. Do not upload local vendor credentials to CircleCI for public checks.
 
-For a ten-integration schedule see [Daily collection](monitoring.md#daily-collection).
+### Daily CircleCI schedule
+
+CircleCI stores the schedule in the project settings. Committing the YAML
+alone leaves live checks off. Create one [schedule trigger](https://circleci.com/docs/guides/orchestrate/schedule-triggers/)
+for `main`, select all seven days and choose one run per day at a UTC hour.
+Set `run_live=true`, `config_path=examples/daily.yaml` and `suite=daily`.
+Check the first scheduled pipeline for the `live-smoketest` workflow and
+the artifacts under `reports/`. Enable failed build notifications for alerts.
+
+CircleCI supplies a fresh Ubuntu VM with Docker for the live job. The CLI
+starts Home Assistant there, so the providers see a cloud IP. A local cron
+job uses your own server and its network. Use [the same plan](monitoring.md#daily-collection)
+to compare results if a provider rejects cloud traffic.

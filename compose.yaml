@@ -1,0 +1,21 @@
+services:
+  smoke:
+    build: .
+    init: true
+    restart: "no"
+    stop_grace_period: 45s
+    volumes:
+      - type: bind
+        source: /var/run/docker.sock
+        target: /var/run/docker.sock
+        bind:
+          create_host_path: false
+      - type: bind
+        source: ${HA_SMOKETEST_CONFIG:-./smoketest.example.yaml}
+        target: /work/smoketest.yaml
+        read_only: true
+        bind:
+          create_host_path: false
+      - type: bind
+        source: ${HA_SMOKETEST_RESULTS:-./smoketest-results}
+        target: /results

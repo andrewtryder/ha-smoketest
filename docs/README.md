@@ -7,6 +7,7 @@ Start with the [quick start](../README.md#quick-start) and choose a guide.
 
 | I want to… | Start here |
 | --- | --- |
+| Run on a Docker server without installing Python | [Docker Compose](docker.md) |
 | Test my own releases or local changes | [Configuration, setup steps and .env files](configuration.md) |
 | Understand a failed check | [Results, exit codes and cleanup](results.md) |
 | Set up a recurring run | [CI and cron](ci.md) |

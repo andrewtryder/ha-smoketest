@@ -1,0 +1,10 @@
+# Only the public package and starter example belong in the build context.
+**
+!Dockerfile
+!LICENSE
+!README.md
+!pyproject.toml
+!smoketest.example.yaml
+!ha_smoketest/
+ha_smoketest/**
+!ha_smoketest/*.py

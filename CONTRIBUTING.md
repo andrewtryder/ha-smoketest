@@ -26,12 +26,23 @@ Keep the conventional title when squash merging.
 ## Releases
 
 Release Please runs on main and proposes a release PR with a changelog,
-`pyproject.toml` version and manifest. The initial target is v0.1.0. The
-development version is allowed only before the first release. We use stable
+`pyproject.toml` version and manifest. We use stable
 [SemVer](https://semver.org/) versions. Fixes bump patch, features bump minor,
 and breaking changes bump minor before 1.0, major after. Review the generated
 diff, validate the package, then merge to create a v-prefixed tag and GitHub
-release. There is no automatic package upload.
+release.
+
+When Release Please creates a new stable release on main, the same workflow
+builds the tagged commit for Linux AMD64 and ARM64. Only the publish job
+has package write access. It pushes `vX.Y.Z`, `X.Y.Z` and `latest` to
+`ghcr.io/<owner>/<repository>`, inspects the index and runs the bundled
+validator. PRs and ordinary pushes only test images.
+
+After the first push, review the package visibility in GitHub Packages.
+New packages default to private. Make the package public to allow anonymous
+pulls, then test the [release image](docs/docker.md#use-a-release-image)
+from a signed-out client. If a registry step fails, re-run the failed job
+on that release workflow while the release is still the latest.
 
 Maintainers can configure a scoped `RELEASE_PLEASE_TOKEN` to trigger CI on
 generated PRs. The fallback GitHub token requires Actions permission to create

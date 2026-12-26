@@ -8,6 +8,7 @@ import os
 import re
 import secrets
 import shutil
+import socket
 import stat
 import subprocess
 import zipfile
@@ -206,14 +207,30 @@ def docker(*args, timeout=60):
 @contextmanager
 def container(root: Path, settings):
     config = root / "configuration.yaml"
-    config.write_text(
-        yaml.safe_dump(
-            {
-                "homeassistant": {"time_zone": settings["timezone"]},
-                "default_config": {},
-            }
-        )
-    )
+    configuration = {
+        "homeassistant": {"time_zone": settings["timezone"]},
+        "default_config": {},
+    }
+    packaged = os.environ.get("HA_SMOKETEST_CONTAINER") == "1"
+    if packaged:
+        # The daemon cannot bind paths from inside the runner's filesystem.
+        # Share only the network namespace and copy the staged public files.
+        runner_id = socket.gethostname()
+        if not re.fullmatch(r"[a-f0-9]{12}", runner_id):
+            raise Failure(
+                "ha_startup_failure",
+                "Docker runner hostname is invalid",
+                "Use Docker's default container hostname",
+            )
+        configuration["http"] = {"server_host": "127.0.0.1"}
+        options = ["--network", f"container:{runner_id}"]
+    else:
+        options = [
+            "--publish", "127.0.0.1::8123",
+            "--mount", f"type=bind,src={config},dst=/config/configuration.yaml,readonly",
+            "--mount", f"type=bind,src={root / 'custom_components'},dst=/config/custom_components,readonly",
+        ]
+    config.write_text(yaml.safe_dump(configuration))
     name = "ha-smoketest-" + secrets.token_hex(10)
     image = "ghcr.io/home-assistant/home-assistant:" + settings["version"]
     try:
@@ -228,21 +245,11 @@ def container(root: Path, settings):
     created = False
     try:
         try:
-            docker(
-                "create",
-                "--name",
-                name,
-                "--publish",
-                "127.0.0.1::8123",
-                "--volume",
-                "/config",
-                "--mount",
-                f"type=bind,src={config},dst=/config/configuration.yaml,readonly",
-                "--mount",
-                f"type=bind,src={root / 'custom_components'},dst=/config/custom_components,readonly",
-                image,
-            )
+            docker("create", "--name", name, "--volume", "/config", *options, image)
             created = True
+            if packaged:
+                docker("cp", str(config), f"{name}:/config/configuration.yaml")
+                docker("cp", str(root / "custom_components"), f"{name}:/config/")
         except (subprocess.SubprocessError, OSError) as exc:
             raise Failure(
                 "ha_startup_failure",
@@ -259,6 +266,9 @@ def container(root: Path, settings):
                 "docker start failed",
             ) from exc
 
+        if packaged:
+            yield name, "http://127.0.0.1:8123"
+            return
         address = docker("port", name, "8123/tcp")
         if not re.fullmatch(r"127\.0\.0\.1:[0-9]+", address):
             raise RuntimeError("unexpected published address")

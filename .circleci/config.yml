@@ -64,6 +64,9 @@ jobs:
       - run:
           name: Run Docker fixture tests
           command: TEST_DOCKER=1 .venv/bin/python -m unittest discover -s tests -p test_docker.py -v
+      - run:
+          name: Test the packaged runner with Docker Compose
+          command: bash scripts/test-compose.sh
 
   live-public-integrations:
     machine:

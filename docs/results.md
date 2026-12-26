@@ -201,8 +201,8 @@ and separate sensitive accounts into different runs. The harness invokes no
 device actions, but setup code can have side effects. Keep personal config,
 secrets and results out of Git. Never run a credentialed job on untrusted PRs.
 
-The container uses an anonymous config volume and read-only mounts for the
-staged components and configuration. The runner attempts cleanup after normal
+The native runner mounts staged components and configuration read-only.
+The [Compose runner](docker.md) copies them into an anonymous HA volume. The runner attempts cleanup after normal
 exit, errors, Ctrl-C and SIGTERM. An abrupt host failure or SIGKILL can leave
 a container or volume behind. Check `docker ps -a --filter name=ha-smoketest-`
 before removing any stale test resources. Docker retains its image cache.
