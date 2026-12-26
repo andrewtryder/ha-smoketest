@@ -13,6 +13,7 @@ from pathlib import Path
 from typing import Any
 
 SCHEMA_VERSION = "1.0"
+RESULT_CODES = {"FAIL": 0, "PASS": 1, "SKIPPED": 2, "IMPORTED": 3, "NOT_RUN": 4}
 
 _SAFE_CODE_RE = re.compile(r"[A-Za-z0-9_.-]{1,64}")
 _PROM_LAST_SUCCESS_RE = re.compile(
@@ -294,12 +295,15 @@ def render_prometheus(
     finish_epoch = _parse_iso_epoch(report.get("finished_at"))
 
     series: dict[str, tuple[str, list[str]]] = {
+        "ha_smoketest_result": ("Outcome: 0 fail, 1 pass, 2 skipped, 3 imported, 4 not run.", []),
+        "ha_smoketest_entities_unknown": ("Enabled entities with unknown state.", []),
+        "ha_smoketest_run_exit_code": ("Run exit code: 0 OK, 1 check failure, 2 infrastructure error.", []),
         "ha_smoketest_success": (
-            "Whether the integration smoke test passed (1=pass, 0=fail; omitted when skipped).",
+            "Whether the integration smoke test passed (1=pass, 0=fail; omitted for other outcomes).",
             [],
         ),
         "ha_smoketest_skipped": (
-            "Whether the integration smoke test was skipped (1=skipped, 0=executed).",
+            "Whether the integration smoke test was skipped (1=skipped, 0=otherwise).",
             [],
         ),
         "ha_smoketest_duration_seconds": (
@@ -323,7 +327,7 @@ def render_prometheus(
             [],
         ),
         "ha_smoketest_last_run_timestamp_seconds": (
-            "Unix timestamp of the most recent non-skipped smoke test execution.",
+            "Unix timestamp of the most recent PASS or FAIL smoke test execution.",
             [],
         ),
         "ha_smoketest_last_success_timestamp_seconds": (
@@ -349,14 +353,16 @@ def render_prometheus(
         labels = f'integration="{esc_domain}",environment="{esc_env}"'
         status = row.get("status")
         is_skipped = status == "SKIPPED"
-        is_pass = status in ("PASS", "IMPORTED")
+        is_pass = status == "PASS"
+        series["ha_smoketest_result"][1].append(
+            f"ha_smoketest_result{{{labels}}} {RESULT_CODES[status]}"
+        )
 
         series["ha_smoketest_skipped"][1].append(
             f"ha_smoketest_skipped{{{labels}}} {1 if is_skipped else 0}"
         )
 
-        # Omit success metric on SKIPPED so skips do not look like failures.
-        if not is_skipped:
+        if status in ("PASS", "FAIL"):
             series["ha_smoketest_success"][1].append(
                 f"ha_smoketest_success{{{labels}}} {1 if is_pass else 0}"
             )
@@ -378,6 +384,9 @@ def render_prometheus(
         diag = row.get("diagnostics") or {}
         if diag.get("entities_checked"):
             entities = row.get("entities") or {}
+            series["ha_smoketest_entities_unknown"][1].append(
+                f"ha_smoketest_entities_unknown{{{labels}}} {int(entities.get('unknown', 0))}"
+            )
             series["ha_smoketest_entities_total"][1].append(
                 f"ha_smoketest_entities_total{{{labels}}} {int(entities.get('total', 0))}"
             )
@@ -397,6 +406,11 @@ def render_prometheus(
             series["ha_smoketest_last_success_timestamp_seconds"][1].append(
                 f"ha_smoketest_last_success_timestamp_seconds{{{labels}}} {_format_prom_value(last_success)}"
             )
+
+    if report.get("exit_code") is not None:
+        series["ha_smoketest_run_exit_code"][1].append(
+            f'ha_smoketest_run_exit_code{{environment="{esc_env}"}} {int(report["exit_code"])}'
+        )
 
     if report.get("duration_seconds") is not None:
         series["ha_smoketest_run_duration_seconds"][1].append(

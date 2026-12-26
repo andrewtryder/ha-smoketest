@@ -175,13 +175,14 @@ def save(report, folder):
     return reporting.save_summary(report, folder)
 
 
-def run(cfg, base, *, prometheus_file=None, env_override=None):
+def run(cfg, base, *, prometheus_file=None, env_override=None, partial=False):
     started_at = reporting.utc_now()
     start_mono = time.monotonic()
     env_label = reporting.detect_environment(
         env_override or cfg["runner"].get("environment")
     )
     report = reporting.new_report(started_at, env_label)
+    report["selection"] = "partial" if partial else "full"
     try:
         with tempfile.TemporaryDirectory(prefix="ha-smoketest-") as directory:
             execute(cfg, Path(directory), report)
@@ -262,8 +263,14 @@ def check_env(cfg):
 
 
 def main(argv=None):
+    argv = sys.argv[1:] if argv is None else argv
+    if argv and argv[0] == "export":
+        from . import export
+        return export.main(argv[1:])
     parser = argparse.ArgumentParser(prog="ha-smoketest", description=__doc__)
-    parser.add_argument("command", choices=("validate", "check-env", "run"))
+    parser.add_argument("command", choices=("validate", "check-env", "run", "export"),
+                        help="See ha-smoketest export --help for offline export options")
+    parser.add_argument("--results-dir", type=Path, help="override results_dir for this run")
     parser.add_argument("--config", type=Path, default=Path("smoketest.yaml"))
     parser.add_argument("--only", metavar="OWNER/REPO")
     parser.add_argument(
@@ -288,6 +295,10 @@ def main(argv=None):
         help="run only: override execution environment label (local, circleci, github_actions)",
     )
     args = parser.parse_args(argv)
+    if args.command == "export":
+        parser.error("put export first, followed by --input PATH")
+    if args.results_dir is not None and args.command != "run":
+        parser.error("--results-dir is only for run")
     if args.include_disabled and args.command != "check-env":
         parser.error("--include-disabled is only for check-env")
     if (args.prometheus_file or args.environment) and args.command != "run":
@@ -311,6 +322,8 @@ def main(argv=None):
     if args.command == "validate":
         print(f"Valid configuration ({len(cfg['integrations'])} enabled)")
         return 0
+    if args.results_dir is not None:
+        cfg["runner"]["results_dir"] = str(args.results_dir.resolve())
     previous = signal.signal(signal.SIGTERM, interrupt)
     try:
         return run(
@@ -318,6 +331,7 @@ def main(argv=None):
             args.config.resolve().parent,
             prometheus_file=args.prometheus_file,
             env_override=args.environment,
+            partial=bool(args.only),
         )
     finally:
         signal.signal(signal.SIGTERM, previous)
