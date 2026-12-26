@@ -1,6 +1,6 @@
 FROM docker:29-cli AS docker_cli
 FROM ghcr.io/astral-sh/uv:0.14.0 AS uv
-FROM python:3.13-slim-bookworm
+FROM python:3.15-slim-bookworm
 
 COPY --from=docker_cli /usr/local/bin/docker /usr/local/bin/docker
 ENV PYTHONDONTWRITEBYTECODE=1 PYTHONUNBUFFERED=1 HA_SMOKETEST_CONTAINER=1
