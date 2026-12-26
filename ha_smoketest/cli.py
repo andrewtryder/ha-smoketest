@@ -43,7 +43,10 @@ def check_entry(ha, name, spec, row, timeout):
     start = time.monotonic()
     try:
         if spec["setup"] == "install_only":
-            runtime.import_component(name, spec["domain"])
+            runtime.import_component(
+                name, spec["domain"], install_requirements=spec.get("install_requirements", False),
+                timeout=timeout,
+            )
             row["status"] = "IMPORTED"
             row["reason"] = "setup not tested"
             return

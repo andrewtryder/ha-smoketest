@@ -45,6 +45,30 @@ integrations:
             name = next(call.args[2] for call in docker.call_args_list if call.args[0] == "create")
             self.assertEqual(runtime.docker("ps", "-aq", "--filter", f"name=^{name}$"), "")
 
+    def test_install_requirements_without_setup(self):
+        fixture = Path(__file__).parent / "fixtures" / "smoke_demo"
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            component = root / "demo/custom_components/smoke_demo"
+            shutil.copytree(fixture, component)
+            manifest = component / "manifest.json"
+            data = json.loads(manifest.read_text())
+            data["requirements"] = ["voluptuous>=0.13.1"]  # bundled with HA
+            manifest.write_text(json.dumps(data))
+            path = root / "config.yaml"
+            path.write_text("""version: 1
+integrations:
+  local/demo:
+    domain: smoke_demo
+    local_path: demo
+    setup: install_only
+    install_requirements: true
+""")
+            result = cli.main(["run", "--config", str(path)])
+            summary = json.loads((root / "smoketest-results/summary.json").read_text())
+            self.assertEqual(result, 0, summary)
+            self.assertEqual(summary["results"][0]["status"], "IMPORTED")
+
     def test_local_checkout(self):
         fixture = Path(__file__).parent / "fixtures" / "smoke_demo"
         with tempfile.TemporaryDirectory() as tmp:

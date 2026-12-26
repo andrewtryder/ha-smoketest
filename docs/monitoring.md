@@ -114,3 +114,48 @@ Display the sample count with the pass rate. It measures observed executions,
 not continuous availability. A textfile is scraped repeatedly, so use it for
 current state and freshness, not counting executions. Remove the publishing
 step to disable delivery. Remove obsolete textfiles and alerts separately.
+
+## Daily collection
+
+Try the credential-free profile on a machine with Docker or a CircleCI
+machine executor. No sibling checkouts or .env files are required.
+
+```sh
+ha-smoketest check-env --config examples/daily.yaml
+ha-smoketest run --config examples/daily.yaml
+```
+
+The profile uses the latest releases of ten custom integrations. USCCB
+and Eversource run their public setup flows. EcoWater Cloud, Hero Health,
+iGuardStove, Smart Oil Gauge, SunsetHue, VoIP.ms, eBay and Xfinity use
+`install_only` with `install_requirements: true`. The runner reads each
+component's manifest and asks Home Assistant to resolve its Python requirements
+inside the temporary container. This can download packages and execute third-party
+code. Importing the component does not exercise login, webhooks or device data.
+
+In [CircleCI schedule triggers](https://circleci.com/docs/guides/orchestrate/schedule-triggers/),
+select the main branch, every day, once per day, and a UTC hour after the
+daily feed is ready. Reuse an existing trigger if present. Use these parameters.
+
+| Parameter | Value |
+| --- | --- |
+| run_live | true |
+| config_path | examples/daily.yaml |
+| only | empty |
+| suite | daily |
+| export_influx | true for a batch, false otherwise |
+| metrics_environment | test for a pilot, production after verification |
+
+Set a freshness window appropriate to your schedule, for example 36 hours
+for a daily job. Schedule only one copy of the collection if using a separate
+private workflow. No scheduling or delivery is enabled by installing the CLI.
+
+For authenticated tests, copy `examples/collection.yaml` to an ignored file.
+Enable one entry at a time and run `check-env` before a full flow. Isolate
+accounts that rotate sessions, rate-limit or modify callbacks. Avoid putting
+private credentials in a public project. Use separate reporting suites for
+different coverage and keep imported checks out of pass-rate denominators.
+
+The [transparent icon](assets/icon.png) works on light and dark backgrounds.
+The [original logo and wordmark](assets/logo.webp) are available for light
+surfaces. Use relative asset paths when publishing this directory as a site.

@@ -1,5 +1,7 @@
 # ha-smoketest
 
+<img src="docs/assets/icon.png" width="112" height="112" alt="ha-smoketest logo">
+
 Run Home Assistant custom integrations in one disposable Docker container. Get a
 pass/fail summary, then remove the container and its data. Run it from a terminal
 or cron on a machine with a local Docker engine.
@@ -7,8 +9,6 @@ or cron on a machine with a local Docker engine.
 [![Latest release](https://img.shields.io/github/v/release/andrewtryder/ha-smoketest?style=flat-square)](https://github.com/andrewtryder/ha-smoketest/releases/latest)
 [![Validation on main](https://img.shields.io/github/actions/workflow/status/andrewtryder/ha-smoketest/test.yml?branch=main&style=flat-square&label=validation)](https://github.com/andrewtryder/ha-smoketest/actions/workflows/test.yml)
 [![License](https://img.shields.io/github/license/andrewtryder/ha-smoketest?style=flat-square)](LICENSE)
-[![Open your Home Assistant instance and open a repository inside the Home Assistant Community Store.](https://my.home-assistant.io/badges/hacs_repository.svg)](https://my.home-assistant.io/redirect/hacs_repository/?owner=andrewtryder&repository=ha-smoketest&category=integration)
-[![Open your Home Assistant instance and start setting up USCCB Daily Readings.](https://my.home-assistant.io/badges/config_flow_start.svg)](https://my.home-assistant.io/redirect/config_flow_start/?domain=usccb_daily_readings)
 
 ## What can I do with it?
 
@@ -39,6 +39,18 @@ cp smoketest.example.yaml smoketest.yaml
 
 Validation checks the YAML structure offline. To test just one enabled repository,
 use `ha-smoketest run --only andrewtryder/ha-eversource` from the activated environment.
+
+## Run daily on CircleCI
+
+[The daily example](examples/daily.yaml) checks all ten repositories without
+a vendor login. USCCB and Eversource run through setup and entity checks.
+The other eight install and import their modules. **IMPORTED** tells you the
+module loaded. Login and data checks still need a separate configured run.
+
+For a daily schedule on main, set `run_live=true`,
+`config_path=examples/daily.yaml` and `suite=daily`. Add `export_influx=true`
+only if you want a numeric artifact. [Setup and monitoring](docs/monitoring.md#daily-collection)
+covers scheduling, credentials and how to adapt the list.
 
 ## Run every Sunday
 
@@ -166,7 +178,9 @@ integrations:
   values. Both checks use the entry's own entity registry records.
 - `setup: install_only` imports the Python module in a separate process in
   the container. It reports **IMPORTED**. This skips setup and data checks,
-  and can fail for packages that require HA to install dependencies first.
+  and skips dependency installation by default. Set `install_requirements: true`
+  on an install-only entry to have HA install its manifest requirements
+  before import. Only enable this for trusted integrations and dependencies.
 - The default startup and per-integration timeouts are 180 seconds each.
   See [the starter config](smoketest.example.yaml) for the settings.
 

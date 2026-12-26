@@ -2,7 +2,11 @@ version: 2
 updates:
   - package-ecosystem: github-actions
     directory: /
+    commit-message:
+      prefix: "chore"
     schedule: {interval: weekly}
   - package-ecosystem: pip
     directory: /
+    commit-message:
+      prefix: "chore"
     schedule: {interval: weekly}
