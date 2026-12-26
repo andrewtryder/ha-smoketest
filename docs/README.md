@@ -1,0 +1,23 @@
+# ha-smoketest documentation
+
+<img src="assets/icon.png" width="96" height="96" alt="ha-smoketest">
+
+Test Home Assistant custom integrations from a terminal, cron or CI.
+Start with the [quick start](../README.md#quick-start) and choose a guide.
+
+| I want to… | Start here |
+| --- | --- |
+| Test my own releases or local changes | [Configuration, setup steps and .env files](configuration.md) |
+| Understand a failed check | [Results, exit codes and cleanup](results.md) |
+| Set up a recurring run | [CI and cron](ci.md) |
+| Run ten integrations without a vendor account | [Daily collection](monitoring.md#daily-collection) |
+| Build a dashboard | [Prometheus and Influx export](monitoring.md) |
+| Submit a change | [Tests and release process](../CONTRIBUTING.md) |
+
+## Example configurations
+
+- [Starter](../smoketest.example.yaml) runs two public setup flows.
+- [Daily](../examples/daily.yaml) adds eight import checks.
+- [Collection](../examples/collection.yaml) shows how to configure optional authenticated flows.
+
+Review [security guidance](../SECURITY.md) before using real accounts.
