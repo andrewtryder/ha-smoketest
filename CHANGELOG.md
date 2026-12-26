@@ -1,5 +1,12 @@
 # Changelog
 
+## [0.3.0](https://github.com/andrewtryder/ha-smoketest/compare/v0.2.0...v0.3.0) (2026-12-26)
+
+
+### Features
+
+* generate standalone projects for CircleCI and Docker Compose and report platform coverage ([#8](https://github.com/andrewtryder/ha-smoketest/issues/8)) ([5320ff1](https://github.com/andrewtryder/ha-smoketest/commit/5320ff1900fbe41181d966ce8d3f9665e90bde30))
+
 ## [0.2.0](https://github.com/andrewtryder/ha-smoketest/compare/v0.1.0...v0.2.0) (2026-12-26)
 
 
