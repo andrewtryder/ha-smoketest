@@ -1,0 +1,16 @@
+# Changelog
+
+## 0.1.0 (2026-12-26)
+
+
+### Features
+
+* add daily collection checks and a transparent project logo ([6f88470](https://github.com/andrewtryder/ha-smoketest/commit/6f884707af3779ec996d862df94e9eeb9144d2e8))
+* add daily collection checks and a transparent project logo ([#3](https://github.com/andrewtryder/ha-smoketest/issues/3)) ([1a42915](https://github.com/andrewtryder/ha-smoketest/commit/1a429154064b6c6ccc0e202a9ea37ce3b6a4bfab))
+* add sanitized diagnostics, versioned reports, Prometheus output, and CircleCI config ([ea8bea2](https://github.com/andrewtryder/ha-smoketest/commit/ea8bea2ab82492c9b94ed3ec9b0db2677b00fbec))
+* export optional smoke test metrics and automate Python releases ([#1](https://github.com/andrewtryder/ha-smoketest/issues/1)) ([b21021e](https://github.com/andrewtryder/ha-smoketest/commit/b21021ebdd93eaa034052ce892142045e0097606))
+
+
+### Documentation
+
+* streamline the README and link the HTTPS documentation hub ([dbc235f](https://github.com/andrewtryder/ha-smoketest/commit/dbc235f2b82b086f7a0b70ce678a4765aaacd31f))
