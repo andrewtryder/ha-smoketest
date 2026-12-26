@@ -1,5 +1,7 @@
 # CI and cron
 
+For a containerized server, see the [daily Compose cron example](docker.md#schedule-on-a-server).
+
 ## Run every Sunday
 
 For a checkout in `/opt/ha-smoketest`, add this line to the crontab of a user
@@ -11,7 +13,7 @@ prevents concurrent runs. Adjust paths for your installation.
 ```
 
 No daemon or CI account is needed. Cron has its own environment. Use the
-per-integration files below or a private wrapper script outside this
+[per-integration files](configuration.md) or a private wrapper script outside this
 repository. Never put passwords on the command line.
 
 ## GitHub Actions and CircleCI
@@ -23,8 +25,8 @@ The live examples can fail if a provider blocks the runner or the current
 day’s feed has not yet been published.
 
 For CircleCI, [`.circleci/config.yml`](../.circleci/config.yml) runs unit tests
-and the Docker fixture on every push using the `machine` executor (required
-for bind mounts and loopback port access). Live credential-free checks are
+and tests the native and Compose runners on every push. The Docker tests use
+the `machine` executor for a local daemon, bind mounts and loopback access. Live credential-free checks are
 gated behind the `live-smoketest` workflow, which runs when `run_live=true`
 (manual triggers via `circleci run trigger --branch main --param run_live=true`
 or external schedules) or via `circleci preflight run`. Configure the target
