@@ -8,3 +8,6 @@
 !ha_smoketest/
 ha_smoketest/**
 !ha_smoketest/*.py
+!ha_smoketest/templates/
+!ha_smoketest/templates/*.yaml
+!ha_smoketest/templates/*.md

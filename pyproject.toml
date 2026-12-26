@@ -20,4 +20,8 @@ Issues = "https://github.com/andrewtryder/ha-smoketest/issues"
 ha-smoketest = "ha_smoketest.cli:main"
 
 [tool.setuptools]
+include-package-data = false
 packages = ["ha_smoketest"]
+
+[tool.setuptools.package-data]
+ha_smoketest = ["templates/*.yaml", "templates/*.md"]

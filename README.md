@@ -23,6 +23,30 @@ build notifications in your CI service or [connect your monitoring](docs/monitor
 - Test a local checkout before publishing a release.
 - Schedule daily checks and optionally send numeric results to a dashboard.
 
+## Start with your own integrations
+
+From v0.3.0, you can create a standalone project without forking this repo.
+Use the GitHub repository and the `domain` from each integration’s
+`custom_components/<domain>/manifest.json`. Replace these examples with yours.
+
+```sh
+docker run --rm --user "$(id -u):$(id -g)" -v "$PWD:/out" \
+  ghcr.io/andrewtryder/ha-smoketest:v0.3.0 init --output /out/ha-checks \
+  andrewtryder/ha-eversource=eversource_rates andrewtryder/ha-ebay=ebay
+```
+
+Generation is offline once you have the image. Review `ha-checks/checks.yaml`
+and choose where to run it.
+
+| Where | Next step |
+| --- | --- |
+| CircleCI | Push the contents of `ha-checks` as a new repo. Connect it, then schedule `main` once a day. |
+| Your server | `cd ha-checks && docker compose run --rm -T smoke` on a trusted Linux Docker host. |
+
+The generated project checks platform imports without logins and writes JSON
+and Prometheus reports. Docker runs require control of the Docker host.
+[Set up your project, schedule and notifications](docs/standalone.md).
+
 ## Quick start
 
 For hosted runs, [schedule CircleCI](#run-daily-on-circleci) without a home server.
@@ -77,6 +101,8 @@ accounts are needed. [Add your own platform checks](docs/configuration.md#platfo
 
 ## Run daily on CircleCI
 
+The steps below use **this repository’s example workflow**. For a project
+created with `init`, follow [the standalone guide](docs/standalone.md#circleci).
 CircleCI keeps the schedule and starts a fresh Ubuntu VM for each live test.
 Your computer can be off. In CircleCI, schedule a daily pipeline on `main` with `run_live=true`,
 `config_path=examples/daily.yaml` and `suite=daily`. Try the same profile locally

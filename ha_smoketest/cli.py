@@ -277,12 +277,15 @@ def check_env(cfg):
 
 def main(argv=None):
     argv = sys.argv[1:] if argv is None else argv
+    if argv and argv[0] == "init":
+        from . import project
+        return project.main(argv[1:])
     if argv and argv[0] == "export":
         from . import export
         return export.main(argv[1:])
     parser = argparse.ArgumentParser(prog="ha-smoketest", description=__doc__)
-    parser.add_argument("command", choices=("validate", "check-env", "run", "export"),
-                        help="See ha-smoketest export --help for offline export options")
+    parser.add_argument("command", choices=("init", "validate", "check-env", "run", "export"),
+                        help="Use init --help to create a project or export --help for offline exports")
     parser.add_argument("--results-dir", type=Path, help="override results_dir for this run")
     parser.add_argument("--config", type=Path, default=Path("smoketest.yaml"))
     parser.add_argument("--only", metavar="OWNER/REPO")
@@ -308,8 +311,8 @@ def main(argv=None):
         help="run only: override execution environment label (local, circleci, github_actions)",
     )
     args = parser.parse_args(argv)
-    if args.command == "export":
-        parser.error("put export first, followed by --input PATH")
+    if args.command in ("init", "export"):
+        parser.error(f"put {args.command} first, followed by its options")
     if args.results_dir is not None and args.command != "run":
         parser.error("--results-dir is only for run")
     if args.include_disabled and args.command != "check-env":

@@ -1,5 +1,8 @@
 # Run ha-smoketest on a Docker server
 
+For a project created with `ha-smoketest init`, follow the [standalone guide](standalone.md).
+The examples below use a checkout of the runner repository.
+
 This is a one-shot job. A trusted runner starts a disposable Home Assistant
 container using the server's Docker engine. It installs the integrations,
 writes a report and removes Home Assistant and its temporary configuration.

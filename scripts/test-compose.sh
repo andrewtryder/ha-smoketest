@@ -43,3 +43,31 @@ echo 'version: 0' > "$HA_SMOKETEST_CONFIG"
 rc=0
 docker compose run --rm -T smoke validate || rc=$?
 test "$rc" = 2
+
+# Generate from the installed wheel in the image, then exercise the standalone
+# project's exact hosted command against a local fixture instead of GitHub.
+image="$COMPOSE_PROJECT_NAME-smoke"
+docker run --rm --user "$(id -u):$(id -g)" -v "$tmp:/out" "$image" \
+  init local/demo=smoke_demo --output /out/project
+(
+  cd "$tmp/project"
+  export COMPOSE_PROJECT_NAME="standalone-$$" SMOKE_RUNNER=circleci SMOKE_RESULTS="$tmp/standalone-results"
+  trap 'docker compose down --remove-orphans' EXIT
+  # Use our just-built runner instead of fetching an unpublished release.
+  sed -i "s|^    image: .*|    image: $image|" compose.yaml
+  echo '    local_path: /demo' >> checks.yaml
+  mkdir "$SMOKE_RESULTS"
+  docker compose config --quiet
+  docker compose run --rm -T smoke validate
+  docker compose run --rm -T -v "$tmp/demo:/demo:ro" smoke
+  test -s "$SMOKE_RESULTS/metrics.prom"
+  python3 - "$SMOKE_RESULTS/summary.json" <<'PY'
+import json
+import sys
+from pathlib import Path
+
+report = json.loads(Path(sys.argv[1]).read_text())
+assert report["environment"] == "circleci"
+assert report["results"][0]["status"] == "PLATFORM_OK"
+PY
+)
