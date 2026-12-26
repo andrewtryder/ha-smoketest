@@ -220,7 +220,7 @@ integrations:
             [{"entity_id": "sensor.value", "state": "healthy", "passed": True}],
         )
         parsed = json.loads(report)
-        self.assertEqual(parsed["schema_version"], "1.0")
+        self.assertEqual(parsed["schema_version"], "1.1")
         self.assertEqual(parsed["homeassistant_version"], "test")
         self.assertIsNotNone(parsed["run_id"])
         self.assertIsNotNone(parsed["started_at"])

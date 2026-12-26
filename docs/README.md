@@ -18,7 +18,7 @@ Start with the [quick start](../README.md#quick-start) and choose a guide.
 ## Example configurations
 
 - [Starter](../smoketest.example.yaml) runs two public setup flows.
-- [Daily](../examples/daily.yaml) adds eight import checks.
+- [Daily](../examples/daily.yaml) adds eight platform checks.
 - [Collection](../examples/collection.yaml) shows how to configure optional authenticated flows.
 
 Review [security guidance](../SECURITY.md) before using real accounts.

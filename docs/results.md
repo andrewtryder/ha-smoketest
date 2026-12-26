@@ -45,7 +45,7 @@ Other failure categories include `download_failure`, `import_failure`,
 
 ## Structured JSON report (`summary.json`)
 
-Each run writes a versioned JSON report (`schema_version: "1.0"`) containing run
+Each run writes a versioned JSON report (`schema_version: "1.1"`) containing run
 metadata, execution environment (`local`, `circleci`, `github_actions`, or an
 explicit override), Home Assistant version, setup and total durations, failure
 categories, entity counts, and required entity assertion results (with sanitized
@@ -53,13 +53,18 @@ state buckets only: `healthy`, `unknown`, `unavailable`, `empty`, or `missing`):
 
 ```json
 {
-  "schema_version": "1.0",
+  "schema_version": "1.1",
   "run_id": "550e8400-e29b-41d4-a716-446655440000",
   "started_at": "2026-12-25T18:00:00.000000Z",
   "finished_at": "2026-12-25T18:01:42.512000Z",
   "duration_seconds": 102.512,
   "environment": "local",
   "selection": "full",
+  "coverage": {
+    "flow": {"selected": 1, "passed": 1},
+    "platform": {"selected": 0, "passed": 0},
+    "import": {"selected": 0, "passed": 0}
+  },
   "homeassistant_version": "2026.12.2",
   "phase": "complete",
   "status": "PASS",
@@ -69,6 +74,7 @@ state buckets only: `healthy`, `unknown`, `unavailable`, `empty`, or `missing`):
     {
       "repo": "andrewtryder/ha-usccb-daily-readings",
       "domain": "usccb_daily_readings",
+      "check_type": "flow",
       "release": "v0.2.1",
       "status": "PASS",
       "failure_category": null,
@@ -96,6 +102,11 @@ state buckets only: `healthy`, `unknown`, `unavailable`, `empty`, or `missing`):
   ]
 }
 ```
+
+Each row carries its intended `check_type` even on download failure.
+Successful platform checks list the modules in `diagnostics.modules`. Coverage
+counts all selected rows including skipped and unrun checks. Only observed
+successes and failures count toward rates for each level.
 
 ## Optional monitoring
 
@@ -127,8 +138,11 @@ IDs, run IDs, timestamps, and error text are never used as metric labels.
 
 | Metric | Meaning |
 | --- | --- |
-| `ha_smoketest_success` | `1` for `PASS`, `0` for `FAIL`, omitted for all other outcomes |
-| `ha_smoketest_result` | FAIL 0, PASS 1, SKIPPED 2, IMPORTED 3, NOT_RUN 4 |
+| `ha_smoketest_success` | Functional setup success, 1 for PASS or 0 for a failed flow check |
+| `ha_smoketest_platform_success` | 1 for PLATFORM_OK or 0 for a failed platform check |
+| `ha_smoketest_import_success` | 1 for IMPORTED or 0 for a failed package check |
+| `ha_smoketest_run_<level>_selected` and `ha_smoketest_run_<level>_passed` | Counts for each level (flow, platform, import) |
+| `ha_smoketest_result` | FAIL 0, PASS 1, SKIPPED 2, IMPORTED 3, NOT_RUN 4, PLATFORM_OK 5 |
 | `ha_smoketest_run_exit_code` | 0, 1 or 2 as described below |
 | `ha_smoketest_entities_unknown` | Enabled entities in the `unknown` state |
 | `ha_smoketest_skipped` | `1` for `SKIPPED`, `0` otherwise (distinguishes skips from failures and missing tests) |
@@ -171,7 +185,7 @@ To display results in Grafana later:
 2. Scrape `node_exporter` with Prometheus (no Grafana/Prometheus plugin is
    needed inside `ha-smoketest`).
 3. Build panels or alerts with PromQL such as:
-   - Failing integrations: `ha_smoketest_success == 0`
+   - Failed checks at any level use `ha_smoketest_result == 0`
    - Skipped integrations: `ha_smoketest_skipped == 1`
    - Stale passing runs (>8 days): `time() - ha_smoketest_last_success_timestamp_seconds > 691200`
    - Local vs CI comparison: group by `integration, environment`

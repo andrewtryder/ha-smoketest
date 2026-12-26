@@ -42,12 +42,16 @@ def _apply_failure(row, exc: Failure) -> None:
 def check_entry(ha, name, spec, row, timeout):
     start = time.monotonic()
     try:
-        if spec["setup"] == "install_only":
-            runtime.import_component(
+        if spec["setup"] in ("install_only", "platform"):
+            modules = runtime.import_component(
                 name, spec["domain"], install_requirements=spec.get("install_requirements", False),
-                timeout=timeout,
+                modules=spec.get("modules"), timeout=timeout,
             )
-            row["status"] = "IMPORTED"
+            if spec["setup"] == "platform":
+                row["diagnostics"]["modules"] = modules
+                row["status"] = "PLATFORM_OK"
+            else:
+                row["status"] = "IMPORTED"
             row["reason"] = "setup not tested"
             return
         result = ha.check(spec, timeout)
@@ -113,7 +117,8 @@ def execute(cfg, root, report):
     components.mkdir()
     ready = []
     for repo, spec in cfg["integrations"].items():
-        row = reporting.new_result_row(repo, spec["domain"])
+        level = spec.get("setup", "flow")
+        row = reporting.new_result_row(repo, spec["domain"], "import" if level == "install_only" else level)
         report["results"].append(row)
         stage_start = time.monotonic()
         try:
@@ -219,8 +224,13 @@ def run(cfg, base, *, prometheus_file=None, env_override=None, partial=False):
     report["exit_code"] = code
     report["status"] = "PASS" if code == 0 else ("FAIL" if code == 1 else "ERROR")
 
+    report["coverage"] = reporting.coverage(report["results"])
     for row in report["results"]:
         print(reporting.format_result_block(row))
+    print("Coverage (passed/selected) " + ", ".join(
+        f"{level} {counts['passed']}/{counts['selected']}"
+        for level, counts in report["coverage"].items()
+    ))
 
     results_dir = base / cfg["runner"]["results_dir"]
     try:

@@ -8,7 +8,7 @@ import sys
 from datetime import datetime, timezone
 from pathlib import Path
 
-from .reporting import RESULT_CODES, SCHEMA_VERSION
+from .reporting import PASSED, RESULT_CODES, SCHEMA_VERSION, SUCCESS_FIELDS, check_type, coverage_fields
 
 
 def identifier(value):
@@ -26,7 +26,7 @@ def duration(value):
 def render_influx(report, *, runner=None, environment="test", suite="manual",
                   app="ha-smoketest", max_age_seconds=None):
     """Render one complete batch or reject it before writing anything."""
-    if report["schema_version"] != SCHEMA_VERSION:
+    if report["schema_version"] not in ("1.0", SCHEMA_VERSION):
         raise ValueError
     code = report["exit_code"]
     if type(code) is not int or code not in (0, 1, 2) or report["status"] != ("PASS", "FAIL", "ERROR")[code]:
@@ -52,6 +52,10 @@ def render_influx(report, *, runner=None, environment="test", suite="manual",
             f"runner={identifier(source)},suite={identifier(suite)},scope={scope}")
     fields = (f"exit_code={code}i,completed_timestamp_seconds={seconds}i,"
               f'duration_seconds={duration(report["duration_seconds"])}')
+    if report["schema_version"] == SCHEMA_VERSION:
+        if any(not row.get("check_type") for row in report["results"]):
+            raise ValueError
+        fields += "".join(f",{key}={value}i" for key, value in coverage_fields(report["results"]))
     lines = [f"ha_smoketest_run,{tags} {fields} {nanos}"]
     seen = set()
     if not isinstance(report["results"], list) or (not report["results"] and code != 2):
@@ -63,8 +67,9 @@ def render_influx(report, *, runner=None, environment="test", suite="manual",
         seen.add(domain)
         result = RESULT_CODES[row["status"]]
         metrics = [f"result={result}i"]
-        if result in (0, 1):
-            metrics.append(f"success={result}i")
+        level = check_type(row)
+        if level and row["status"] in (PASSED[level], "FAIL"):
+            metrics.append(f"{SUCCESS_FIELDS[level]}={int(result != 0)}i")
         if result == 1:
             metrics.append(f"last_success_timestamp_seconds={seconds}i")
         for key in ("duration_seconds", "setup_duration_seconds"):

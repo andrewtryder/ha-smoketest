@@ -281,39 +281,41 @@ def container(root: Path, settings):
                 raise
 
 
-def import_component(name, domain, *, install_requirements=False, timeout=60):
-    """Optionally resolve dependencies in the disposable container without starting a flow."""
-    script = (
-        "import importlib, sys\n"
-        "try:\n"
-        "    if sys.argv[2] == 'install':\n"
-        "        import asyncio, json, pathlib\n"
-        "        path = pathlib.Path('custom_components') / sys.argv[1] / 'manifest.json'\n"
-        "        requirements = json.loads(path.read_text()).get('requirements', [])\n"
-        "        if requirements:\n"
-        "            from homeassistant.core import HomeAssistant\n"
-        "            from homeassistant.requirements import async_process_requirements\n"
-        "            async def prepare():\n"
-        "                hass = HomeAssistant('/config')\n"
-        "                await async_process_requirements(hass, sys.argv[1], requirements, is_built_in=False)\n"
-        "            asyncio.run(prepare())\n"
-        "    importlib.import_module('custom_components.' + sys.argv[1])\n"
-        "except BaseException as exc:\n"
-        "    detail = type(exc).__name__\n"
-        "    missing = getattr(exc, 'name', None)\n"
-        "    if isinstance(exc, ModuleNotFoundError) and isinstance(missing, str):\n"
-        "        detail += ':' + missing\n"
-        "    print(detail)\n"
-        "    sys.exit(1)\n"
-    )
+def import_component(name, domain, *, install_requirements=False, modules=None, timeout=60):
+    """Probe the package, plus discovered and required modules in platform mode."""
+    script = Path(__file__).with_name("_probe.py").read_text(encoding="utf-8")
+    mode = "install" if install_requirements else "skip"
+    if modules is not None:
+        mode = json.dumps({"install": install_requirements, "modules": modules})
     try:
-        docker("exec", "--workdir", "/config", name, "python3", "-c", script, domain,
-               "install" if install_requirements else "skip", timeout=timeout)
+        output = docker("exec", "--workdir", "/config", name, "python3", "-c", script,
+                        domain, mode, timeout=timeout)
+        if modules is not None:
+            try:
+                checked = json.loads(output.splitlines()[-1])
+                if (not isinstance(checked, list) or not checked or len(checked) > 128
+                        or not all(isinstance(m, str) and re.fullmatch(r"[a-z][a-z0-9_]{0,63}", m)
+                                   for m in checked) or not set(modules) <= set(checked)):
+                    raise ValueError
+            except (IndexError, ValueError) as exc:
+                raise Failure("import_failure", "Platform check failed", "Invalid probe result") from exc
+            return checked
     except subprocess.TimeoutExpired as exc:
         raise Failure("import_failure", "Import failure", "Dependency installation or import timed out") from exc
     except subprocess.CalledProcessError as exc:
         raw = (exc.stdout or "").strip().splitlines()
         summary = raw[-1] if raw else ""
+        probe = re.fullmatch(r"probe:([a-z][a-z0-9_]{0,63}):([A-Za-z_][A-Za-z0-9_]{0,63})(?::([a-zA-Z0-9_.]{1,128}))?", summary)
+        if probe:
+            module, kind, missing = probe.groups()
+            details = {"module": module, "error_type": kind}
+            if missing:
+                details["missing_module"] = missing
+            reason = ("No platform or config flow modules found" if module == "discovery"
+                      else f"Import failed in {module} ({kind})")
+            if missing:
+                reason += f" missing {missing}"
+            raise Failure("import_failure", "Import failure", reason, details) from exc
         if ":" in summary:
             err_type, mod = summary.split(":", 1)
             if _MODULE_RE.fullmatch(err_type) and _MODULE_RE.fullmatch(mod):

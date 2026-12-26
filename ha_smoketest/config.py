@@ -120,15 +120,23 @@ def load(path: Path, only=None, *, include_disabled=False, env_root=None):
     for repo, spec in items.items():
         check(matches(r"[A-Za-z0-9-]+/[A-Za-z0-9_-][A-Za-z0-9_.-]*", repo),
               "expected owner/repository")
-        fields(spec, "domain enabled version setup flow_steps expect env_file local_path install_requirements", repo)
+        fields(spec, "domain enabled version setup flow_steps expect env_file local_path install_requirements modules", repo)
         domain = spec.get("domain")
         check(matches(NAME, domain) and domain not in domains, "invalid or duplicate domain")
         domains.add(domain)
         check(type(spec.get("enabled", True)) is bool, "enabled must be a boolean")
-        check(spec.setdefault("setup", "flow") in ("flow", "install_only"), "unsupported setup")
+        check(spec.setdefault("setup", "flow") in ("flow", "install_only", "platform"), "unsupported setup")
+        if spec["setup"] == "platform":
+            spec.setdefault("install_requirements", True)
+            modules = spec.setdefault("modules", [])
+            check(isinstance(modules, list) and len(modules) <= 128
+                  and all(matches(NAME, m) and len(m) <= 64 for m in modules)
+                  and len(set(modules)) == len(modules), "invalid platform modules")
+        else:
+            check("modules" not in spec, "modules requires setup: platform")
         if "install_requirements" in spec:
-            check(spec["setup"] == "install_only" and type(spec["install_requirements"]) is bool,
-                  "install_requirements must be a boolean on an install_only entry")
+            check(spec["setup"] != "flow" and type(spec["install_requirements"]) is bool,
+                  "install_requirements must be a boolean on an install_only or platform entry")
         if "local_path" in spec:
             spec["local_path"] = local_path(spec["local_path"], base, "local_path")
         if spec.get("env_file") is False:
@@ -152,8 +160,8 @@ def load(path: Path, only=None, *, include_disabled=False, env_root=None):
             validate_step(step, domain)
             check(step["step"] not in seen, "duplicate step")
             seen.add(step["step"])
-        if spec["setup"] == "install_only":
-            check(not steps and "expect" not in spec, "install_only cannot test entities or flows")
+        if spec["setup"] != "flow":
+            check(not steps and "expect" not in spec, "module checks cannot test entities or flows")
         else:
             if domain == "voipms":
                 check("user" in seen, "voipms needs an explicit user step")

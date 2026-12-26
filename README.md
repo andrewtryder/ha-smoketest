@@ -25,7 +25,8 @@ build notifications in your CI service or [connect your monitoring](docs/monitor
 
 ## Quick start
 
-Use a Linux host with Docker and internet access. Clone the repository
+For hosted runs, [schedule CircleCI](#run-daily-on-circleci) without a home server.
+For local runs, use a Linux host with Docker and internet access. Clone the repository
 and choose **one** of these ways to run it.
 
 ```sh
@@ -63,11 +64,15 @@ the Home Assistant version, timings, entity counts and any failure details.
 | Configuration | Checks | Credentials |
 | --- | --- | --- |
 | [Starter](smoketest.example.yaml) | Two setup flows and entity checks | None |
-| [Daily](examples/daily.yaml) | Starter plus eight module imports | None |
+| [Daily](examples/daily.yaml) | Two setup checks plus eight platform checks | None |
 | [Collection](examples/collection.yaml) | Configure additional flows one at a time | Per integration |
 
-**PASS** means the configured checks passed. **IMPORTED** means the Python
-module loaded. Login and device data remain untested for that entry.
+**PASS** means the setup flow and entity checks passed. **PLATFORM_OK**
+means the package, config flow (when present) and platform modules imported.
+**IMPORTED** checks just the package. Only a flow checks live setup and data.
+
+A healthy daily run reports `flow 2/2, platform 8/8, import 0/0`. No vendor
+accounts are needed. [Add your own platform checks](docs/configuration.md#platform-checks).
 [Understand the other results and exit codes](docs/results.md).
 
 ## Run daily on CircleCI

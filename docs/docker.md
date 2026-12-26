@@ -69,7 +69,7 @@ independently of registry availability.
 
 Run the [daily collection](../examples/daily.yaml) or provide your own
 untracked configuration. The daily collection checks two public flows and
-imports eight modules. An import does not verify a login.
+checks eight integrations’ platform modules. No login flows run for those eight.
 
 ```sh
 HA_SMOKETEST_CONFIG=./examples/daily.yaml docker compose run --rm smoke

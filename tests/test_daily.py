@@ -20,6 +20,9 @@ class DailyCollectionTests(unittest.TestCase):
             self.assertFalse(config.variables(spec)[0])
             self.assertNotIn("env_file", spec)
             if spec["setup"] != "flow":
+                self.assertEqual(spec["setup"], "platform")
+                self.assertEqual(spec["flow_steps"], [])
+                self.assertTrue({"config_flow", "sensor"} <= set(spec["modules"]))
                 self.assertTrue(spec["install_requirements"])
 
     def test_requirements_setting(self):
