@@ -45,6 +45,7 @@ jobs:
           command: |
             .venv/bin/ha-smoketest validate --config smoketest.example.yaml
             .venv/bin/ha-smoketest validate --config examples/collection.yaml
+            .venv/bin/ha-smoketest check-env --config examples/daily.yaml
       - run:
           name: Check starter config environment requirements
           command: .venv/bin/ha-smoketest check-env --config smoketest.example.yaml

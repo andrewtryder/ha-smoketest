@@ -271,10 +271,22 @@ def container(root: Path, settings):
                 raise
 
 
-def import_component(name, domain):
+def import_component(name, domain, *, install_requirements=False, timeout=60):
+    """Optionally resolve dependencies in the disposable container without starting a flow."""
     script = (
         "import importlib, sys\n"
         "try:\n"
+        "    if sys.argv[2] == 'install':\n"
+        "        import asyncio, json, pathlib\n"
+        "        path = pathlib.Path('custom_components') / sys.argv[1] / 'manifest.json'\n"
+        "        requirements = json.loads(path.read_text()).get('requirements', [])\n"
+        "        if requirements:\n"
+        "            from homeassistant.core import HomeAssistant\n"
+        "            from homeassistant.requirements import async_process_requirements\n"
+        "            async def prepare():\n"
+        "                hass = HomeAssistant('/config')\n"
+        "                await async_process_requirements(hass, sys.argv[1], requirements, is_built_in=False)\n"
+        "            asyncio.run(prepare())\n"
         "    importlib.import_module('custom_components.' + sys.argv[1])\n"
         "except BaseException as exc:\n"
         "    detail = type(exc).__name__\n"
@@ -285,7 +297,10 @@ def import_component(name, domain):
         "    sys.exit(1)\n"
     )
     try:
-        docker("exec", "--workdir", "/config", name, "python3", "-c", script, domain)
+        docker("exec", "--workdir", "/config", name, "python3", "-c", script, domain,
+               "install" if install_requirements else "skip", timeout=timeout)
+    except subprocess.TimeoutExpired as exc:
+        raise Failure("import_failure", "Import failure", "Dependency installation or import timed out") from exc
     except subprocess.CalledProcessError as exc:
         raw = (exc.stdout or "").strip().splitlines()
         summary = raw[-1] if raw else ""

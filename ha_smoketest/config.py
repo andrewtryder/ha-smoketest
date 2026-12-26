@@ -120,12 +120,15 @@ def load(path: Path, only=None, *, include_disabled=False, env_root=None):
     for repo, spec in items.items():
         check(matches(r"[A-Za-z0-9-]+/[A-Za-z0-9_-][A-Za-z0-9_.-]*", repo),
               "expected owner/repository")
-        fields(spec, "domain enabled version setup flow_steps expect env_file local_path", repo)
+        fields(spec, "domain enabled version setup flow_steps expect env_file local_path install_requirements", repo)
         domain = spec.get("domain")
         check(matches(NAME, domain) and domain not in domains, "invalid or duplicate domain")
         domains.add(domain)
         check(type(spec.get("enabled", True)) is bool, "enabled must be a boolean")
         check(spec.setdefault("setup", "flow") in ("flow", "install_only"), "unsupported setup")
+        if "install_requirements" in spec:
+            check(spec["setup"] == "install_only" and type(spec["install_requirements"]) is bool,
+                  "install_requirements must be a boolean on an install_only entry")
         if "local_path" in spec:
             spec["local_path"] = local_path(spec["local_path"], base, "local_path")
         if spec.get("env_file") is False:
