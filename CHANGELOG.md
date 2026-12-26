@@ -1,5 +1,12 @@
 # Changelog
 
+## [0.2.0](https://github.com/andrewtryder/ha-smoketest/compare/v0.1.0...v0.2.0) (2026-12-26)
+
+
+### Features
+
+* run ha-smoketest on a self-hosted Docker server ([#5](https://github.com/andrewtryder/ha-smoketest/issues/5)) ([6b52d79](https://github.com/andrewtryder/ha-smoketest/commit/6b52d79491f76d0ba76f15b5df4093fc30d40d5f))
+
 ## 0.1.0 (2026-12-26)
 
 
