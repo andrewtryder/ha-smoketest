@@ -21,8 +21,8 @@ build notifications in your CI service or [connect your monitoring](docs/monitor
 
 From the directory containing `custom_components/`, run one command with
 [uv](https://docs.astral.sh/uv/getting-started/installation/) and Docker.
-The examples target v0.4.0. Before that tag is published, use the
-[checkout instructions](#python-cli) on the feature branch.
+The pinned examples use v0.4.0. Use the [source checkout](#python-cli)
+for the new local wizard, doctor and JUnit options.
 
 ```sh
 uvx --from git+https://github.com/andrewtryder/ha-smoketest.git@v0.4.0 ha-smoketest check
@@ -46,6 +46,26 @@ ha-smoketest check --github andrewtryder/ha-eversource
 [Add the GitHub Action to your repo](docs/developers.md#github-actions) ·
 [Run with just Docker](docs/developers.md#docker) ·
 [Read the results](docs/results.md)
+
+## Test several local checkouts
+
+From this repository, list the integrations in your development folder,
+choose the ones to test and check Docker before starting Home Assistant.
+
+```sh
+uv run --locked ha-smoketest discover ~/code
+uv run --locked ha-smoketest discover ~/code --interactive
+uv run --locked ha-smoketest doctor
+uv run --locked ha-smoketest run --isolate --junit
+```
+
+The wizard creates a new `smoketest.yaml` and refuses to overwrite an
+existing file. Press Enter for a credential-free platform check. Choose a
+flow only for a trusted integration and enter environment variable **names**
+only. Review the plan before running it. [Local setup guide](docs/local.md).
+
+For quick checks, `check --clean-on-success` keeps a JSON summary only when
+a check fails, skips or cannot finish. [JUnit and cleanup](docs/results.md#junit-and-cleanup).
 
 ## Start with your own integrations
 

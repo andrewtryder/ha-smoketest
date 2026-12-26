@@ -11,6 +11,9 @@ inputs:
     description: Home Assistant image tag
     default: stable
 outputs:
+  junit:
+    description: Absolute path to the JUnit XML report on the runner
+    value: ${{ steps.check.outputs.junit }}
   summary:
     description: Absolute path to the JSON report on the runner
     value: ${{ steps.check.outputs.summary }}
@@ -30,11 +33,12 @@ runs:
       run: |
         set -euo pipefail
         work=$(mktemp -d "$RUNNER_TEMP/ha-smoketest.XXXXXXXX")
+        echo "junit=$work/results/junit.xml" >> "$GITHUB_OUTPUT"
         echo "summary=$work/results/summary.json" >> "$GITHUB_OUTPUT"
         # Always use the action's lockfile, independent of the caller's Python project.
         UV_PROJECT_ENVIRONMENT="$work/venv" uv sync --directory "$GITHUB_ACTION_PATH" \
           --locked --no-editable --no-config --python 3.13
-        args=(--ha "$HA_VERSION" --results-dir "$work/results")
+        args=(--junit --ha "$HA_VERSION" --results-dir "$work/results")
         if [[ -n "$CHECK_DOMAIN" ]]; then
           args+=(--domain "$CHECK_DOMAIN")
         fi
