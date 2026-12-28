@@ -29,22 +29,47 @@ against a trusted release with a test account and require the temperature
 sensor to report a value. Keep credentials out of pull request jobs.
 Look for `PASS` on that flow. `PLATFORM_OK` covers imports only.
 
-## Alternative installations
+## Install the CLI
 
-Use `uvx` for a single run or `uv tool install` for a persistent command as
-shown in the [quick start](https://github.com/andrewtryder/ha-smoketest/blob/main/README.md#test-your-hacs-integration).
+For repeated checks, [install uv](https://docs.astral.sh/uv/getting-started/installation/),
+start Docker and install the CLI once.
+
+```sh
+uv tool install git+https://github.com/andrewtryder/ha-smoketest.git@v0.6.0
+```
+
+For a single run, open your integration checkout and use `uvx`.
+
+```sh
+uvx --from git+https://github.com/andrewtryder/ha-smoketest.git@v0.6.0 ha-smoketest check
+```
+
 Existing pipx users can run `pipx install git+https://github.com/andrewtryder/ha-smoketest.git@v0.6.0`.
 With pip, activate a dedicated virtual environment in a runner checkout and
 run `python -m pip install -e .`.
 
-These installations resolve dependencies from the package metadata.
-For the exact runner dependencies used by CI, clone ha-smoketest, run
-`uv sync --locked`, then `uv run --locked ha-smoketest check ../my-integration`.
-Home Assistant installs each integration's own requirements inside the test container.
+## Run from a source checkout
+
+Use the locked environment to develop ha-smoketest or run the bundled
+examples. Home Assistant installs the integration's own requirements
+inside the disposable container.
+
+```sh
+git clone https://github.com/andrewtryder/ha-smoketest.git
+cd ha-smoketest
+uv sync --locked
+uv run --locked ha-smoketest validate --config smoketest.example.yaml
+```
+
+To check a sibling project, run `uv run --locked ha-smoketest check ../my-integration`.
+To try the public USCCB and Eversource setup flows instead, run
+`uv run --locked ha-smoketest run --config smoketest.example.yaml`.
+Both examples work without vendor credentials. See the [example plans](monitoring.md#daily-collection)
+for a larger collection.
 
 ## Local checkout
 
-Install [the CLI](https://github.com/andrewtryder/ha-smoketest/blob/main/README.md#test-your-hacs-integration) once. From the
+Install [the CLI](#install-the-cli) once. From the
 directory containing `custom_components/`, run
 
 ```sh

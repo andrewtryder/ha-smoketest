@@ -23,7 +23,15 @@ ha-smoketest init --output ha-checks \
   andrewtryder/ha-ebay=ebay@v2.0.0
 ```
 
-Or use the [Docker command](https://github.com/andrewtryder/ha-smoketest/blob/main/README.md#start-with-your-own-integrations).
+Or generate a project with Docker from a directory where you can create
+`ha-checks/`.
+
+```sh
+docker run --rm --user "$(id -u):$(id -g)" -v "$PWD:/out" \
+  ghcr.io/andrewtryder/ha-smoketest:v0.6.0 init --output /out/ha-checks \
+  andrewtryder/ha-eversource andrewtryder/ha-ebay
+```
+
 The Docker example uses online discovery. Explicit domains skip those requests.
 No Docker socket, GitHub token or vendor account is needed for generation.
 The output directory must be new. To add a check later, edit `checks.yaml`.
