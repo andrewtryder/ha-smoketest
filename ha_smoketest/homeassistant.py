@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import hashlib
 import json
 import re
 import secrets
@@ -412,7 +413,20 @@ class HomeAssistant:
                         if healthy >= expected["min_entities"] and all(
                             item["passed"] for item in required_results
                         ):
+                            allowed = set(expected.get("allow_unknown", []))
+                            tolerated = {eid for eid in ids & allowed if state_by_id.get(eid) == "unknown"}
+                            health = None
+                            if spec.get("_track_entities"):
+                                health = {}
+                                for eid in ids:
+                                    state = _classify_entity_state(state_by_id.get(eid), present=True)
+                                    if eid in tolerated:
+                                        state = "expected"
+                                    key = hashlib.sha256(eid.encode()).hexdigest()
+                                    health[key] = "unknown" if state == "empty" else state
                             return CheckResult(
+                                expected_unknown=len(tolerated),
+                                entity_health=health,
                                 config_entry_state="loaded",
                                 setup_duration_seconds=round(loaded_at - start, 3),
                                 entities_total=len(ids),

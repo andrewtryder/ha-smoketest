@@ -108,6 +108,22 @@ Successful platform checks list the modules in `diagnostics.modules`. Coverage
 counts all selected rows including skipped and unrun checks. Only observed
 successes and failures count toward rates for each level.
 
+## Regression checks and versions
+
+The optional [regression workflow](regressions.md) compares existing reports
+offline or checks the current run against a reviewed baseline. Schema 1.1
+now also records the requested `homeassistant_target` and installed
+`runner_version` alongside the resolved `homeassistant_version`. The package
+version can be null in an uninstalled source tree.
+
+When both numeric versions are known, Prometheus textfiles include
+`ha_smoketest_build_info` with `runner_version` and `ha_version` labels.
+Influx exports append a separate `ha_smoketest_build` line with these tags
+and `observed_timestamp_seconds` equal to the batch completion time. Update
+strict receivers before upgrading. Join on the completion time to exclude
+old versions. Unresolved or mixed versions omit the series. Existing result
+labels and per-integration metrics stay unchanged.
+
 ## Optional monitoring
 
 See the [monitoring guide](monitoring.md) for cron, CircleCI, offline

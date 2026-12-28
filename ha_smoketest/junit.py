@@ -19,6 +19,9 @@ def render(report, target):
             ET.SubElement(case, "failure", type=category, message=reporting.hint(row))
         elif row["status"] in ("SKIPPED", "NOT_RUN"):
             ET.SubElement(case, "skipped", message=row["status"])
+    if report.get("regression_failed"):
+        case = ET.SubElement(suite, "testcase", classname=f"ha-smoketest.{target}", name="baseline")
+        ET.SubElement(case, "failure", type="regression", message="Review regression signals in summary.json")
     if report["infrastructure_error"]:
         case = ET.SubElement(suite, "testcase", classname=f"ha-smoketest.{target}", name="runner", time="0")
         ET.SubElement(case, "error", type="infrastructure_error", message=reporting.phase_hint(report["phase"]))

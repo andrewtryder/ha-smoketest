@@ -10,7 +10,7 @@ import argparse
 from pathlib import Path
 from urllib.error import HTTPError
 
-from . import junit, reporting, runtime
+from . import junit, regression, reporting, runtime
 from .config import TAG, Invalid, Missing, environment, load, matches, variables
 from .homeassistant import Failure, HomeAssistant
 
@@ -67,6 +67,10 @@ def check_entry(ha, name, spec, row, timeout):
             "unavailable": result.entities_unavailable,
         }
         row["required_entities"] = result.required_entities
+        if result.expected_unknown:
+            row["expected_unknown"] = result.expected_unknown
+        if result.entity_health is not None:
+            row["entity_health"] = result.entity_health
         row["diagnostics"] = {"entities_checked": True}
     except Missing as exc:
         row["status"] = "SKIPPED"
@@ -156,9 +160,9 @@ def execute(cfg, root, report):
     with runtime.container(root, cfg["homeassistant"]) as (name, url):
         report["phase"] = "Home Assistant onboarding"
         ha = HomeAssistant(url)
-        report["homeassistant_version"] = ha.onboard(
-            cfg["homeassistant"]["startup_timeout_seconds"]
-        )
+        version = ha.onboard(cfg["homeassistant"]["startup_timeout_seconds"])
+        previous = report["homeassistant_version"]
+        report["homeassistant_version"] = version if previous in (None, version) else "mixed"
         report["phase"] = "integration checks"
         for spec, row in ready:
             check_entry(ha, name, spec, row, cfg["runner"]["timeout_seconds"])
@@ -184,13 +188,37 @@ def save(report, folder):
 
 
 def run(cfg, base, *, prometheus_file=None, env_override=None, partial=False,
-        isolate=False, propagate_interrupt=False, write_junit=False, clean_on_success=False):
+        isolate=False, propagate_interrupt=False, write_junit=False, clean_on_success=False,
+        baseline=None, fail_on_regression=False, track_entities=False):
+    target = cfg["homeassistant"]["version"]
+    results_dir = base / cfg["runner"]["results_dir"]
+    prom_path = prometheus_file or cfg["runner"].get("prometheus_file")
+    previous = None
+    if baseline is not None:
+        try:
+            outputs = [results_dir / "summary.json", results_dir / "junit.xml"]
+            if prom_path:
+                outputs.append(Path(prom_path))
+            if partial or any(baseline.resolve() == p.resolve() for p in outputs):
+                raise ValueError
+            previous = regression.load(baseline, target)
+            for repo, spec in cfg["integrations"].items():
+                item = previous[1].get(spec["domain"])
+                if item and item["repo"] != repo:
+                    raise ValueError
+        except regression.ERRORS:
+            print("Invalid baseline. Check path, full selection, repository and HA target.", file=sys.stderr)
+            return 2
+    if track_entities or (previous and any("entity_health" in r for r in previous[1].values())):
+        cfg = {**cfg, "integrations": {repo: dict(spec, _track_entities=True)
+                                      for repo, spec in cfg["integrations"].items()}}
     started_at = reporting.utc_now()
     start_mono = time.monotonic()
     env_label = reporting.detect_environment(
         env_override or cfg["runner"].get("environment")
     )
     report = reporting.new_report(started_at, env_label)
+    report["homeassistant_target"] = target
     report["selection"] = "partial" if partial else "full"
     interrupted = False
     try:
@@ -244,9 +272,22 @@ def run(cfg, base, *, prometheus_file=None, env_override=None, partial=False,
         for level, counts in report["coverage"].items()
     ))
 
-    results_dir = base / cfg["runner"]["results_dir"]
+    if previous and code != 2:
+        try:
+            changes = regression.compare(previous, report)
+        except regression.ERRORS:
+            print("Cannot compare this report to baseline.", file=sys.stderr)
+            report.update(exit_code=2, status="ERROR", infrastructure_error={
+                "category": "baseline_error", "reason": "Incompatible regression data"})
+            code = 2
+        else:
+            regression.display(changes)
+            report["regressions"] = changes
+            if changes and fail_on_regression:
+                report.update(exit_code=1, status="FAIL", regression_failed=True)
+                code = 1
     # Never unlink an earlier run's artifacts or clean a caller-owned directory.
-    clean = clean_on_success and code == 0 and all(
+    clean = clean_on_success and code == 0 and not report.get("regressions") and all(
         row["status"] in reporting.PASSED.values() for row in report["results"]
     )
     output_error = False
@@ -256,7 +297,6 @@ def run(cfg, base, *, prometheus_file=None, env_override=None, partial=False,
         except OSError:
             print("Unable to write junit.xml. Check results directory permissions.", file=sys.stderr)
             output_error = True
-    prom_path = prometheus_file or cfg["runner"].get("prometheus_file")
     if prom_path is not None:
         try:
             reporting.write_prometheus(report, Path(prom_path))
@@ -301,6 +341,8 @@ def check_env(cfg):
 
 
 def report_options(parser):
+    parser.add_argument("--baseline", type=Path, help="compare against a trusted baseline for this HA target")
+    parser.add_argument("--fail-on-regression", action="store_true", help="exit 1 on regression signals")
     parser.add_argument("--junit", action="store_true", help="write junit.xml in each results directory")
     parser.add_argument("--clean-on-success", action="store_true",
                         help="omit new summary.json when every check passes, retaining explicit exports")
@@ -308,6 +350,8 @@ def report_options(parser):
 
 def main(argv=None):
     argv = sys.argv[1:] if argv is None else argv
+    if argv and argv[0] in ("baseline", "compare"):
+        return regression.main(argv[0], argv[1:])
     if argv and argv[0] == "discover":
         from . import onboarding
         return onboarding.main(argv[1:])
@@ -324,9 +368,11 @@ def main(argv=None):
         from . import export
         return export.main(argv[1:])
     parser = argparse.ArgumentParser(prog="ha-smoketest", description=__doc__)
-    parser.add_argument("command", choices=("discover", "doctor", "check", "init", "validate", "check-env", "run", "export"),
+    parser.add_argument("command", choices=("baseline", "compare", "discover", "doctor", "check", "init", "validate", "check-env", "run", "export"),
                         help="Start with check in an integration checkout or init for GitHub Actions or a monitoring project")
     report_options(parser)
+    parser.add_argument("--track-entities", action="store_true",
+                        help="include pseudonymous entity health for exact comparisons")
     parser.add_argument("--isolate", action="store_true", help="run each integration in its own HA container")
     parser.add_argument("--ha", metavar="TAG", help="run only: override the configured HA version")
     parser.add_argument("--results-dir", type=Path, help="override results_dir for this run")
@@ -354,7 +400,11 @@ def main(argv=None):
         help="run only: override execution environment label (local, circleci, github_actions)",
     )
     args = parser.parse_args(argv)
-    if args.command in ("discover", "doctor", "check", "init", "export"):
+    if args.fail_on_regression and not args.baseline:
+        parser.error("--fail-on-regression requires --baseline")
+    if (args.track_entities or args.baseline) and args.command != "run":
+        parser.error("--track-entities and --baseline require run")
+    if args.command in ("baseline", "compare", "discover", "doctor", "check", "init", "export"):
         parser.error(f"put {args.command} first, followed by its options")
     if (args.junit or args.clean_on_success) and args.command != "run":
         parser.error("--junit and --clean-on-success are only for run or check")
@@ -402,6 +452,8 @@ def main(argv=None):
             isolate=args.isolate,
             write_junit=args.junit,
             clean_on_success=args.clean_on_success,
+            baseline=args.baseline, fail_on_regression=args.fail_on_regression,
+            track_entities=args.track_entities,
         )
     finally:
         signal.signal(signal.SIGTERM, previous)

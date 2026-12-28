@@ -171,11 +171,14 @@ def validate(cfg, base, only=None, *, include_disabled=False, env_root=None):
             if domain == "voipms":
                 check("user" in seen, "voipms needs an explicit user step")
             expect = spec.setdefault("expect", {})
-            fields(expect, "min_entities entity_ids", "expect")
+            fields(expect, "min_entities entity_ids allow_unknown", "expect")
             check(number(expect.setdefault("min_entities", 1)), "invalid min_entities")
             ids = expect.setdefault("entity_ids", [])
             check(isinstance(ids, list) and all(matches(NAME + r"\.[a-z0-9_]+", x) for x in ids),
                   "invalid entity_ids")
+            allowed = expect.get("allow_unknown", [])
+            check(isinstance(allowed, list) and all(matches(NAME + r"\.[a-z0-9_]+", x) for x in allowed)
+                  and not set(ids).intersection(allowed), "invalid or required allow_unknown entity")
         if (include_disabled or spec.get("enabled", True)) and (not only or repo == only):
             selected[repo] = spec
     check(selected, "no enabled integrations selected")

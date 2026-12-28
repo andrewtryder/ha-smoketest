@@ -44,6 +44,13 @@ def render(report, target):
             guidance.append(f"- {domain} · {' · '.join(details)}. {reporting.hint(row)}")
     if report.get("infrastructure_error"):
         guidance.append("- " + reporting.phase_hint(report["phase"]))
+    if "regressions" in report:
+        lines.extend(["", "### Regression signals", ""])
+        if not report["regressions"]:
+            lines.append("No changes detected.")
+        for change in report["regressions"]:
+            lines.append(f"- {code(change['domain'])} · {code(change['kind'])} "
+                         f"{code(str(change['previous']))} → {code(str(change['current']))}")
     if guidance:
         lines.extend(["", "### What to check", "", *guidance])
     if len(report["results"]) == 1 and target:

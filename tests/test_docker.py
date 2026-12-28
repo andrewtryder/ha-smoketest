@@ -37,11 +37,14 @@ integrations:
                 patch.object(runtime, "download", return_value=data.getvalue()),
                 patch.object(runtime, "docker", wraps=runtime.docker) as docker,
             ):
-                result = cli.main(["run", "--config", str(path)])
+                result = cli.main(["run", "--config", str(path), "--track-entities"])
             summary = json.loads((path.parent / "smoketest-results/summary.json").read_text())
             self.assertEqual(result, 0, summary)
             self.assertEqual(summary["results"][0]["entities"]["healthy"], 1)
             self.assertEqual(summary["schema_version"], "1.1")
+            self.assertEqual(list(summary["results"][0]["entity_health"].values()), ["healthy"])
+            self.assertEqual(summary["homeassistant_target"], "stable")
+            self.assertTrue(summary["runner_version"])
             name = next(call.args[2] for call in docker.call_args_list if call.args[0] == "create")
             self.assertEqual(runtime.docker("ps", "-aq", "--filter", f"name=^{name}$"), "")
 

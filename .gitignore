@@ -12,3 +12,4 @@ smoketest-results/
 *.log
 .storage/
 .run.lock
+.ha-smoketest/

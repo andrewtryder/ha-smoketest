@@ -8,7 +8,7 @@ import sys
 from datetime import datetime, timezone
 from pathlib import Path
 
-from .reporting import PASSED, RESULT_CODES, SCHEMA_VERSION, SUCCESS_FIELDS, check_type, coverage_fields
+from .reporting import PASSED, RESULT_CODES, SCHEMA_VERSION, SUCCESS_FIELDS, check_type, coverage_fields, versions
 
 
 def identifier(value):
@@ -82,6 +82,10 @@ def render_influx(report, *, runner=None, environment="test", suite="manual",
                     raise ValueError
                 metrics.append(f"entities_{key}={count}i")
         lines.append(f"ha_smoketest,{tags},integration={domain} {','.join(metrics)} {nanos}")
+    if pair := versions(report):
+        runner_version, ha_version = pair
+        lines.append(f"ha_smoketest_build,{tags},runner_version={runner_version},ha_version={ha_version} "
+                     f"observed_timestamp_seconds={seconds}i {nanos}")
     return "\n".join(lines) + "\n"
 
 

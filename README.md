@@ -41,6 +41,7 @@ pytest for behavior. ha-smoketest adds a runtime check against Home Assistant.
 
 ## More ways to run
 
+- [Compare results against a baseline](docs/regressions.md)
 - [Check several local integrations](docs/local.md)
 - [Schedule daily checks on CircleCI or your own server](docs/standalone.md)
 - [Use Docker Compose](docs/docker.md) or [connect monitoring](docs/monitoring.md)

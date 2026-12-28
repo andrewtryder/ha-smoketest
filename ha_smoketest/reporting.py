@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+from importlib import metadata
 import json
 import os
 import re
@@ -91,6 +92,8 @@ class CheckResult:
     entities_unknown: int
     entities_unavailable: int
     required_entities: list[dict[str, Any]] = field(default_factory=list)
+    expected_unknown: int = 0
+    entity_health: dict[str, str] | None = None
 
 
 def safe_code(value: Any) -> str | None:
@@ -123,8 +126,13 @@ def detect_environment(override: str | None = None) -> str:
 
 def new_report(started_at: datetime, environment: str) -> dict[str, Any]:
     """Create an empty versioned run report."""
+    try:
+        runner_version = metadata.version("ha-smoketest")
+    except metadata.PackageNotFoundError:
+        runner_version = None
     return {
         "schema_version": SCHEMA_VERSION,
+        "runner_version": runner_version,
         "run_id": str(uuid.uuid4()),
         "started_at": iso_utc(started_at),
         "finished_at": None,
@@ -137,6 +145,16 @@ def new_report(started_at: datetime, environment: str) -> dict[str, Any]:
         "infrastructure_error": None,
         "results": [],
     }
+
+
+def versions(report):
+    """Only publish resolved, low-cardinality release numbers as labels."""
+    runner, ha = report.get("runner_version"), report.get("homeassistant_version")
+    if (isinstance(runner, str) and isinstance(ha, str)
+            and re.fullmatch(r"[0-9]{1,6}(?:\.[0-9]{1,6}){2}", runner)
+            and re.fullmatch(r"[0-9]{1,6}(?:\.[0-9]{1,6}){2}(?:b[0-9]{1,3}|\.dev[0-9]{1,8})?", ha)):
+        return runner, ha
+    return None
 
 
 def new_result_row(repo: str, domain: str, level: str = "flow") -> dict[str, Any]:
@@ -503,6 +521,12 @@ def render_prometheus(
         series["ha_smoketest_run_duration_seconds"][1].append(
             f'ha_smoketest_run_duration_seconds{{environment="{esc_env}"}} {_format_prom_value(float(report["duration_seconds"]))}'
         )
+
+    if pair := versions(report):
+        runner, ha = pair
+        series["ha_smoketest_build_info"] = ("Installed runner and resolved Home Assistant versions.", [
+            f'ha_smoketest_build_info{{environment="{esc_env}",runner_version="{runner}",ha_version="{ha}"}} 1'
+        ])
 
     blocks: list[str] = []
     for metric_name, (help_text, samples) in series.items():
