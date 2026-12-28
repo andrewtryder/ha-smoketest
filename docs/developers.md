@@ -2,13 +2,13 @@
 
 Use a trusted checkout with a standard HACS layout. The runner checks the
 working tree, including uncommitted changes. It never needs your home
-Home Assistant URL or token. These commands target v0.4.0.
+Home Assistant URL or token. These commands target v0.5.0.
 
 ## Alternative installations
 
 Use `uvx` for a single run or `uv tool install` for a persistent command as
 shown in the [quick start](../README.md#test-your-hacs-integration).
-Existing pipx users can run `pipx install git+https://github.com/andrewtryder/ha-smoketest.git@v0.4.0`.
+Existing pipx users can run `pipx install git+https://github.com/andrewtryder/ha-smoketest.git@v0.5.0`.
 With pip, activate a dedicated virtual environment in a runner checkout and
 run `python -m pip install -e .`.
 
@@ -78,16 +78,17 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
         with:
           persist-credentials: false
-      - uses: andrewtryder/ha-smoketest@v0.4.0
+      - uses: andrewtryder/ha-smoketest@v0.5.0
         id: smoke
 ```
 
 The optional inputs are `path` (default `.`), `domain` (auto-detected) and
 `ha` (default `stable`). Use a job matrix with `fail-fast: false` and
 `ha: [stable, beta]`, then set the action's `with.ha` to `${{ matrix.ha }}`
-to compare both. The `steps.smoke.outputs.summary` output gives the report
-path for a subsequent step on the same runner. Pin actions to reviewed
-commit SHAs when adopting them.
+to compare both. Use `steps.smoke.outputs.summary` for the JSON report and
+`steps.smoke.outputs.junit` for JUnit XML. Collect available reports in a
+subsequent step on the same runner with `if: always()` to include failures.
+Pin actions to reviewed commit SHAs when adopting them.
 
 ## Docker
 
@@ -101,7 +102,7 @@ docker run --rm --init --stop-timeout 45 \
   -v /var/run/docker.sock:/var/run/docker.sock \
   -v "$PWD/custom_components:/work/custom_components:ro" \
   -v "$PWD/smoketest-results:/results" \
-  ghcr.io/andrewtryder/ha-smoketest:v0.4.0 check
+  ghcr.io/andrewtryder/ha-smoketest:v0.5.0 check
 ```
 
 ## Go beyond imports
