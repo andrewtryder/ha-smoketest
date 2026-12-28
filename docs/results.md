@@ -36,6 +36,11 @@ The converter accepts a single JSON file up to 8 MiB and writes
 An offline matrix shows the comparison only. Render individual target
 summaries separately for details. The converter never follows target paths.
 
+If entity counts disagree with the total, or a reused matrix result disagrees
+with the original image's result, `report` exits with code 2 and leaves any
+existing HTML file intact. An invalid entity count also stops `export` before
+it writes any metrics. Check the original JSON before sharing the report.
+
 The headline reflects the original exit status. Check individual rows for
 skips and review any [baseline changes](regressions.md). Expected unknowns
 remain in the raw entity counts. HTML shows domains, releases, versions,

@@ -100,6 +100,7 @@ def run(args, plan, targets):
 
 
 def render(report):
+    reporting.validate_matrix_reuse(report["targets"])
     lines = ["## Home Assistant compatibility", "",
              "| Target | Image tag | HA version | Result | Reused from |",
              "| --- | --- | --- | --- | --- |"]

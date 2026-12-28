@@ -12,7 +12,6 @@ from . import reporting
 from .config import NAME, REPO, TAG, matches
 
 DEFAULT = Path(".ha-smoketest/baseline.json")
-COUNTS = ("total", "healthy", "unknown", "unavailable")
 ERRORS = (ValueError, TypeError, KeyError, AttributeError, OSError, OverflowError, RecursionError)
 
 
@@ -47,11 +46,8 @@ def measurements(row):
                 all(matches(NAME, m) and len(m) <= 64 for m in modules))
         item["diagnostics"] = {"modules": sorted(set(modules))}
     if level == "flow":
-        counts = {k: row["entities"][k] for k in COUNTS}
-        require(all(type(n) is int and 0 <= n <= 10**6 for n in counts.values()))
-        require(counts["total"] == sum(counts[k] for k in COUNTS[1:]))
+        counts = reporting.entity_counts(row, limit=10**6)
         allowed = row.get("expected_unknown", 0)
-        require(type(allowed) is int and 0 <= allowed <= counts["unknown"])
         seconds = row["setup_duration_seconds"]
         require(type(seconds) in (float, int) and math.isfinite(seconds) and 0 <= seconds <= 86400)
         item.update(entities=counts, expected_unknown=allowed, setup_duration_seconds=seconds)
@@ -158,7 +154,7 @@ def compare(previous, report):
                                for key, value in old["entity_health"].items())
                     if lost:
                         add("newly_" + bucket, 0, lost)
-            for key in COUNTS:
+            for key in reporting.ENTITY_COUNTS:
                 start, end = adjusted(old, key), adjusted(new, key)
                 if (end < start if key in ("healthy", "total") else end > start):
                     add({"healthy": "healthy_or_expected", "unknown": "unexpected_unknown"}.get(key, key),

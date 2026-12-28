@@ -76,6 +76,22 @@ class ExportTests(TestCase):
             with self.assertRaises(ValueError):
                 render_influx(report, **kwargs)
 
+    def test_inconsistent_counts_reject_the_entire_batch(self):
+        report = summary("PASS", "FAIL")
+        row = report["results"][1]
+        row["diagnostics"]["entities_checked"] = True
+        with TemporaryDirectory() as folder:
+            for healthy, expected in ((4, 0), (2, 0), (3, 1), (3, False)):
+                with self.subTest(healthy=healthy, expected=expected):
+                    row["entities"].update(total=3, healthy=healthy)
+                    row["expected_unknown"] = expected
+                    path = reporting.save_summary(report, Path(folder))
+                    with redirect_stdout(io.StringIO()) as out, redirect_stderr(io.StringIO()):
+                        self.assertEqual(cli.main(["export", "--input", str(path)]), 2)
+                        self.assertEqual(out.getvalue(), "")
+                    with self.assertRaises(ValueError):
+                        reporting.render_prometheus(report)
+
     def test_startup_failure_and_offline_export(self):
         with TemporaryDirectory() as folder, mock.patch.object(cli.runtime, "install", return_value="v1"), \
                 mock.patch.object(cli.runtime, "container", side_effect=OSError), \

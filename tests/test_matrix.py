@@ -71,8 +71,13 @@ class MatrixTests(unittest.TestCase):
         self.assertEqual(cli.main(["check", "--matrix", "--ha", "stable", "--ha", "beta",
                                    "--ha", "2026.9.1"]), 1)
         self.download.assert_not_called()
-        rows = json.loads(self.path.read_text())["targets"]
+        data = json.loads(self.path.read_text())
+        rows = data["targets"]
         self.assertEqual([r["status"] for r in rows], ["FAIL", "FAIL", "PASS"])
+        self.assertEqual(cli.main(["report", str(self.path)]), 0)
+        rows[1].update(status="PASS", exit_code=0)
+        self.path.write_text(json.dumps(data))
+        self.assertIn("Report unavailable", job_summary.read_summary(self.path, ""))
 
     def test_lookup_and_pull_failures_are_isolated_and_redacted(self):
         self.download.return_value = json.dumps([release("2026.5.0"), release("2026.3.1")])

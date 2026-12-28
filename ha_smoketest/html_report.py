@@ -113,10 +113,9 @@ def integration(row):
     status = row["status"]
     result = [f'<article><div class="row"><b>{token(row["domain"])}</b>{badge(status)}</div>',
               f'<small>{LEVELS[level]} · {token(row.get("release"))} · {duration(row.get("duration_seconds"))}</small>']
-    if level == "flow" and (status == "PASS" or row["entities"]["total"]):
-        counts = row["entities"]
-        result.append('<p>' + ' · '.join(f"{number(counts[key])} {key}"
-                      for key in ("total", "healthy", "unknown", "unavailable")) + '</p>')
+    counts = reporting.entity_counts(row) if level == "flow" else None
+    if counts and (status == "PASS" or counts["total"]):
+        result.append('<p>' + ' · '.join(f"{value} {key}" for key, value in counts.items()) + '</p>')
         if counts["unknown"] and "expected_unknown" in row:
             expected = row["expected_unknown"]
             result.append(f'<p class="note">{number(expected)} expected unknown · '
@@ -189,6 +188,7 @@ def matrix(report, runs):
     rows = report["targets"]
     if report["schema_version"] != 1 or not isinstance(rows, list) or not rows:
         raise ValueError
+    reporting.validate_matrix_reuse(rows)
     data, sections = [], []
     for row in rows:
         target = row["target"]

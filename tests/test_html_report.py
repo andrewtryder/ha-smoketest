@@ -72,6 +72,38 @@ class HtmlTests(unittest.TestCase):
         self.assertIn("Check GitHub release availability", output)
         self.assertNotIn("PRIVATE", output)
 
+    def test_inconsistent_counts_preserve_existing_report(self):
+        output = Path("report.html")
+        output.write_text("keep")
+        for change in ({"healthy": 8}, {"total": 0}, {"total": 7.0}, {"unavailable": True},
+                       {"healthy": -1, "unknown": 7}, {"unknown": 0, "healthy": 6}):
+            with self.subTest(change=change):
+                row = dict(self.row, entities={**self.row["entities"], **change})
+                Path("summary.json").write_text(json.dumps(dict(self.report, results=[row])))
+                self.assertEqual(cli.main(["report", "summary.json"]), 2)
+                self.assertEqual(output.read_text(), "keep")
+
+    def test_matrix_reuse_must_match_original_result(self):
+        original = dict(target="stable", tag="stable", status="FAIL", exit_code=1,
+                        homeassistant_version="2026.12.4", digest="sha256:" + "a" * 64)
+        alias = dict(original, target="beta", tag="beta", reused_from="stable")
+        report = dict(schema_version=1, status="FAIL", exit_code=1, targets=[original, alias])
+        path = Path("matrix.json")
+        path.write_text(json.dumps(report))
+        self.assertEqual(cli.main(["report", str(path)]), 0)
+        output = Path("report.html")
+        saved = output.read_bytes()
+        self.assertIn(b"beta", saved)
+        for change in ({"status": "PASS", "exit_code": 0}, {"digest": "sha256:" + "b" * 64},
+                       {"digest": None}, {"homeassistant_version": "2026.12.5"},
+                       {"reused_from": "missing"}, {"reused_from": "beta"}, {"target": "stable"},
+                       {"reused_from": None}, {"exit_code": 0}):
+            with self.subTest(change=change):
+                report["targets"] = [original, {**alias, **change}]
+                path.write_text(json.dumps(report))
+                self.assertEqual(cli.main(["report", str(path)]), 2)
+                self.assertEqual(output.read_bytes(), saved)
+
     def test_failure_during_replacement_removes_temporary_file(self):
         Path("report.html").write_text("original")
         with patch.object(html_report.os, "replace", side_effect=OSError):
