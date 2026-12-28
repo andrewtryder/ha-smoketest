@@ -45,6 +45,8 @@ jobs:
         run: |
           mkdir -p "$RUNNER_TEMP/demo/custom_components"
           cp -R tests/fixtures/smoke_demo "$RUNNER_TEMP/demo/custom_components/"
+          uv run --locked ha-smoketest init --github-actions --output "$RUNNER_TEMP/demo" --action-ref "$GITHUB_SHA"
+          grep -F "andrewtryder/ha-smoketest@$GITHUB_SHA" "$RUNNER_TEMP/demo/.github/workflows/ha-smoketest.yml"
       - name: Test the reusable action against the checkout
         uses: ./
         id: smoke
@@ -63,6 +65,12 @@ jobs:
           assert suite.find("testcase").get("name") == "smoke_demo"
           PYTHON
           jq -e '.results[0] | .status == "PLATFORM_OK" and .diagnostics.modules == ["config_flow","sensor"]' "$REPORT"
+      - name: Verify the beta target independently
+        uses: ./
+        with:
+          path: ${{ runner.temp }}/demo
+          domain: smoke_demo
+          ha: beta
       - name: Test the packaged runner with Docker Compose
         run: bash scripts/test-compose.sh
       - name: Run the two public examples on manual dispatch

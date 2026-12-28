@@ -35,6 +35,7 @@ runs:
         work=$(mktemp -d "$RUNNER_TEMP/ha-smoketest.XXXXXXXX")
         echo "junit=$work/results/junit.xml" >> "$GITHUB_OUTPUT"
         echo "summary=$work/results/summary.json" >> "$GITHUB_OUTPUT"
+        echo "python=$work/venv/bin/python" >> "$GITHUB_OUTPUT"
         # Always use the action's lockfile, independent of the caller's Python project.
         UV_PROJECT_ENVIRONMENT="$work/venv" uv sync --directory "$GITHUB_ACTION_PATH" \
           --locked --no-editable --no-config --python 3.13
@@ -43,3 +44,16 @@ runs:
           args+=(--domain "$CHECK_DOMAIN")
         fi
         "$work/venv/bin/ha-smoketest" check "${args[@]}" -- "$CHECK_PATH"
+    - name: Summarize platform compatibility
+      if: always()
+      shell: bash
+      env:
+        REPORT: ${{ steps.check.outputs.summary }}
+        PYTHON: ${{ steps.check.outputs.python }}
+        HA_VERSION: ${{ inputs.ha }}
+      run: |
+        if [[ -x "$PYTHON" ]]; then
+          "$PYTHON" -I -m ha_smoketest.job_summary "$REPORT" "$HA_VERSION" >> "$GITHUB_STEP_SUMMARY"
+        else
+          echo 'Runner unavailable. Check the uv installation and dependency sync steps.' >> "$GITHUB_STEP_SUMMARY"
+        fi
