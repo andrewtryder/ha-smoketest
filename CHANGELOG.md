@@ -1,5 +1,12 @@
 # Changelog
 
+## [0.5.0](https://github.com/andrewtryder/ha-smoketest/compare/v0.4.0...v0.5.0) (2026-12-28)
+
+
+### Features
+
+* discover local HACS checkouts, diagnose setup and report JUnit results ([#13](https://github.com/andrewtryder/ha-smoketest/issues/13)) ([fc111a5](https://github.com/andrewtryder/ha-smoketest/commit/fc111a5572756f40851ad136797f76d6c8547410))
+
 ## [0.4.0](https://github.com/andrewtryder/ha-smoketest/compare/v0.3.0...v0.4.0) (2026-12-26)
 
 
