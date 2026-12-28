@@ -194,7 +194,7 @@ def save(report, folder):
 
 def run(cfg, base, *, prometheus_file=None, env_override=None, partial=False,
         isolate=False, propagate_interrupt=False, write_junit=False, clean_on_success=False,
-        baseline=None, fail_on_regression=False, track_entities=False):
+        baseline=None, fail_on_regression=False, track_entities=False, on_report=None):
     target = cfg["homeassistant"]["version"]
     results_dir = base / cfg["runner"]["results_dir"]
     prom_path = prometheus_file or cfg["runner"].get("prometheus_file")
@@ -316,6 +316,8 @@ def run(cfg, base, *, prometheus_file=None, env_override=None, partial=False,
             return 2
     else:
         print("All checks passed. No new summary.json written.")
+    if on_report is not None:
+        on_report(report)
     return 2 if output_error else code
 
 

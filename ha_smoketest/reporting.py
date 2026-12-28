@@ -318,10 +318,10 @@ def _reason_redundant(
     return False
 
 
-def save_summary(report: dict[str, Any], folder: Path) -> Path:
-    """Atomically write summary.json inside folder."""
+def save_summary(report: dict[str, Any], folder: Path, *, filename="summary.json") -> Path:
+    """Atomically write a JSON report inside folder."""
     folder.mkdir(parents=True, exist_ok=True)
-    target = folder / "summary.json"
+    target = folder / filename
     with tempfile.NamedTemporaryFile(
         mode="w", encoding="utf-8", dir=folder, delete=False
     ) as out:

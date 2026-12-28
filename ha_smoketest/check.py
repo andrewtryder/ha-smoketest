@@ -7,11 +7,15 @@ import signal
 import sys
 import tempfile
 
-from . import cli, config, discovery
+from . import cli, config, discovery, matrix
 
 
 def check(args, snapshot):
-    versions = args.ha or ["stable"]
+    versions = args.ha or (matrix.DEFAULTS if args.matrix else ["stable"])
+    if args.matrix and any(tag.casefold() == "matrix.json" for tag in versions):
+        raise config.Invalid("matrix.json is reserved for the compatibility report")
+    if args.matrix and (args.baseline or args.clean_on_success):
+        raise config.Invalid("matrix checks require separate reports without baseline or clean-on-success")
     if args.baseline and len(versions) != 1:
         raise config.Invalid("use a separate baseline and invocation for each HA target")
     if not all(config.matches(config.TAG, tag) for tag in versions):
@@ -41,6 +45,8 @@ def check(args, snapshot):
         return 0
 
     # Use a single immutable source snapshot, even if 'latest' moves during a run.
+    if args.matrix:
+        return matrix.run(args, plan, versions)
     codes = {}
     for tag in versions:
         folder = args.results_dir / tag if len(versions) > 1 else args.results_dir
@@ -66,6 +72,8 @@ def main(argv):
     mode = parser.add_mutually_exclusive_group()
     mode.add_argument("--module", action="append", help="also require this module, repeatable")
     mode.add_argument("--import-only", action="store_true", help="only import the package and requirements")
+    parser.add_argument("--matrix", action="store_true",
+                        help="compare unique HA images (stable, beta, previous or repeated --ha tags)")
     parser.add_argument("--ha", action="append", metavar="TAG",
                         help="HA image tag (default stable), repeat to compare versions")
     parser.add_argument("--dry-run", action="store_true", help="check the source layout without Docker")

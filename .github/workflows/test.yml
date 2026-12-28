@@ -65,12 +65,19 @@ jobs:
           assert suite.find("testcase").get("name") == "smoke_demo"
           PYTHON
           jq -e '.results[0] | .status == "PLATFORM_OK" and .diagnostics.modules == ["config_flow","sensor"]' "$REPORT"
-      - name: Verify the beta target independently
+      - name: Verify the compatibility matrix against the fixture
+        id: matrix-check
         uses: ./
         with:
           path: ${{ runner.temp }}/demo
           domain: smoke_demo
-          ha: beta
+          matrix: stable,beta
+      - name: Check both matrix rows and pinned digests
+        env:
+          REPORT: ${{ steps.matrix-check.outputs.summary }}
+        run: |
+          jq -e '.status == "PASS" and [.targets[].target] == ["stable", "beta"] and
+            all(.targets[]; .digest | test("^sha256:[a-f0-9]{64}$"))' "$REPORT"
       - name: Test the packaged runner with Docker Compose
         run: bash scripts/test-compose.sh
       - name: Run the two public examples on manual dispatch
@@ -112,3 +119,20 @@ jobs:
           destination: ./_site
       - name: Verify the guide index, links and branding
         run: python3 scripts/check-pages.py
+
+  distributions:
+    name: Install wheel and source distribution
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    permissions:
+      contents: read
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: astral-sh/setup-uv@36300bab3f61b84e19f32b6bd26b7897f3c7e951 # v10.4.2
+        with:
+          version: "0.14.0"
+          python-version: "3.13"
+          enable-cache: false
+      - run: bash scripts/test-distributions.sh

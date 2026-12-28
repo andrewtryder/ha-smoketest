@@ -71,3 +71,25 @@ Markdown with the branded Jekyll layout. To publish after review, select
 **Settings → Pages → Deploy from a branch → main → /docs** in the repository.
 Update `guides` in `docs/_config.yml` when adding a page. Keep links
 between guides relative and link files outside `docs/` to GitHub.
+
+## Python distributions
+
+Run `bash scripts/test-distributions.sh` in a clean checkout with uv and
+Python 3.11+. It builds a source distribution and wheel, installs each
+outside the checkout and checks the CLI and templates. It leaves both
+packages in a new `dist/` directory. PR jobs have read-only permissions.
+
+Before the first PyPI release, verify ownership or availability of
+`ha-smoketest`. Configure a [PyPI Trusted Publisher](https://docs.pypi.org/trusted-publishers/adding-a-publisher/)
+for the repository owner, repository name, workflow filename
+`release-please.yml` and environment `pypi`. Use a pending publisher for
+a new project. Protect that GitHub environment with release reviewers
+and restrict deployments to main. No static PyPI token is needed.
+
+The release workflow builds from the release SHA and checks the tag.
+After distribution tests and Docker verification pass, a separate job
+downloads those artifacts and publishes them using OIDC. Only that job
+gets an ID token. Verify both artifacts and run
+`uvx --from ha-smoketest==X.Y.Z ha-smoketest check --dry-run` in a
+trusted integration checkout. If publication fails, inspect PyPI and the
+original workflow before retrying. Never replace an existing version.

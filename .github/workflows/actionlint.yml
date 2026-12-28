@@ -21,5 +21,7 @@ jobs:
         run: |
           sed 's/ACTION_REF/v0.5.0/g; s/@DOMAIN@/smoke_demo/g' ha_smoketest/templates/github-actions.yaml \
             > .github/workflows/ha-smoketest.yml
+          sed 's/ACTION_REF/v0.8.0/g; s/@DOMAIN@/smoke_demo/g' ha_smoketest/templates/weekly.yaml \
+            > .github/workflows/ha-smoketest-weekly.yml
       - name: Run actionlint
         uses: raven-actions/actionlint@b2c081142d48083ced1b35912160cab58b91b816 # v2.3.0

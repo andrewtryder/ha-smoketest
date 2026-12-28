@@ -65,3 +65,25 @@ arbitrary code and use the network. Keep secrets out of these jobs, use
 For an existing workflow, see the [action inputs and report outputs](developers.md#github-actions).
 Use [local comparison](developers.md#local-checkout) to reproduce both targets,
 or a [separate monitoring project](standalone.md) for recurring checks.
+
+## Optional weekly matrix
+
+With v0.8.0 or later, generate a separate workflow in the integration checkout.
+
+```sh
+ha-smoketest init --github-actions --weekly
+```
+
+For a development preview, add `--action-ref` with a reviewed commit that
+supports the matrix input. Review `.github/workflows/ha-smoketest-weekly.yml`
+before committing. The template runs Mondays at 06:23 UTC or on manual
+dispatch. No schedule is added by the regular generator. Keep this job
+credential-free and use disposable runners.
+
+To adapt an existing job, set the v0.8.0 action input
+`matrix: stable,beta,previous` in one step. Replace the comma-separated
+tags as needed, without spaces. This overrides `ha`. Separate jobs cannot
+share duplicate detection. The job summary shows the comparison and the
+`summary` output points to [matrix.json](developers.md#compatibility-matrix).
+The single-file `junit` output is unset. Collect the per-target XML files
+under the directory containing the matrix report.

@@ -107,6 +107,42 @@ Exit 0 means every selected check passed, 1 indicates a check failure, and
 2 indicates input or infrastructure trouble. Discovery errors happen before
 reporting. Use a fresh output directory in CI to avoid reading an old result.
 
+## Compatibility matrix
+
+With v0.8.0, run from a trusted integration checkout with Docker running.
+After publication, `uvx ha-smoketest check --matrix` runs the PyPI package
+without a permanent installation. For development use the source checkout
+and `uv run --locked ha-smoketest check ../my-integration --matrix`.
+
+```sh
+ha-smoketest check --matrix
+ha-smoketest check --matrix --ha stable --ha beta --ha 2026.9.1 --junit
+ha-smoketest check --matrix --ha previous --ha dev --dry-run
+```
+
+The default matrix selects stable, beta and previous. Supplying any
+`--ha` replaces the list. In matrix mode, `previous` selects the highest
+stable patch of the calendar month before the newest stable Home Assistant
+Core release in the latest 100 GitHub releases. For example, with January
+2027 current it selects the last stable December 2026 patch. Use a specific
+tag for reproducible comparisons or to avoid this GitHub lookup.
+A local dry run validates the checkout without resolving tags or running Docker.
+
+Each tag is pulled in order. Checks run by immutable registry digest on the
+same host against the same integration snapshot. Matching digests reuse
+the first result, including failures. Different digests always run separately,
+even if Home Assistant reports the same version. A missing release, pull
+failure or missing digest produces an error and other targets continue.
+This mode only checks imports. Keep vendor flows in a separate trusted job.
+
+Read `smoketest-results/matrix.json` first. Its ordered `targets` include
+the requested target, resolved tag, digest, observed HA version, status,
+exit code and `reused_from`. Follow that field to the original target's
+`summary.json` and optional `junit.xml`. Unresolved images have no new
+per-target report. Use a fresh directory to avoid stale output. The largest
+exit code wins (0 pass, 1 failure, 2 error). For baselines or
+`--clean-on-success`, run individual checks without `--matrix`.
+
 ## GitHub Actions
 
 With v0.6.0 or a development checkout, [generate a stable and beta workflow](github-actions.md)

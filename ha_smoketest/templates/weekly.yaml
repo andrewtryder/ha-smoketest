@@ -1,0 +1,25 @@
+name: Weekly HA compatibility
+"on":
+  schedule:
+    - cron: "23 6 * * 1"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ha-smoketest-weekly-${{ github.ref }}
+  cancel-in-progress: false
+
+jobs:
+  platform:
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: andrewtryder/ha-smoketest@ACTION_REF
+        with:
+          domain: "@DOMAIN@"
+          matrix: stable,beta,previous
