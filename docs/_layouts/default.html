@@ -1,0 +1,29 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>{{ page.title | default: site.description | escape }} · ha-smoketest</title>
+  <link rel="icon" href="{{ '/assets/icon.png' | relative_url }}">
+  <link rel="stylesheet" href="{{ '/assets/docs.css' | relative_url }}">
+</head>
+<body>
+  <a class="skip" href="#guide">Skip to guide</a>
+  <header>
+    <a class="brand" href="{{ '/' | relative_url }}">
+      <img src="{{ '/assets/icon.png' | relative_url }}" width="44" height="44" alt="">
+      <span>ha-<b>smoketest</b></span>
+    </a>
+    <a href="https://github.com/andrewtryder/ha-smoketest">GitHub ↗</a>
+  </header>
+  <div class="frame">
+    <nav aria-label="Documentation">
+      {% for guide in site.guides %}
+        {% assign path = guide[1] | append: '.html' | prepend: '/' %}
+        <a href="{{ path | relative_url }}"{% if page.url == path %} aria-current="page"{% endif %}>{{ guide[0] }}</a>
+      {% endfor %}
+    </nav>
+    <main id="guide">{{ content }}</main>
+  </div>
+</body>
+</html>

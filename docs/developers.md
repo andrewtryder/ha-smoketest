@@ -2,12 +2,12 @@
 
 Use a trusted checkout with a standard HACS layout. The runner checks the
 working tree, including uncommitted changes. It never needs your home
-Home Assistant URL or token. These commands target v0.5.0.
+Home Assistant URL or token. Versioned examples use v0.5.0.
 
 ## Alternative installations
 
 Use `uvx` for a single run or `uv tool install` for a persistent command as
-shown in the [quick start](../README.md#test-your-hacs-integration).
+shown in the [quick start](https://github.com/andrewtryder/ha-smoketest/blob/main/README.md#test-your-hacs-integration).
 Existing pipx users can run `pipx install git+https://github.com/andrewtryder/ha-smoketest.git@v0.5.0`.
 With pip, activate a dedicated virtual environment in a runner checkout and
 run `python -m pip install -e .`.
@@ -19,7 +19,7 @@ Home Assistant installs each integration's own requirements inside the test cont
 
 ## Local checkout
 
-Install [the CLI](../README.md#test-your-hacs-integration) once. From the
+Install [the CLI](https://github.com/andrewtryder/ha-smoketest/blob/main/README.md#test-your-hacs-integration) once. From the
 directory containing `custom_components/`, run
 
 ```sh
@@ -59,7 +59,11 @@ reporting. Use a fresh output directory in CI to avoid reading an old result.
 
 ## GitHub Actions
 
-Add the following to `.github/workflows/smoke.yml` in your integration.
+With v0.6.0 or a development checkout, [generate a stable and beta workflow](github-actions.md)
+with `ha-smoketest init --github-actions`. The v0.6.0 action also adds
+a job summary with a reproduction command and fixed troubleshooting hints.
+
+Prefer a single target on v0.5.0? Add the following to `.github/workflows/smoke.yml` in your integration.
 Use a disposable GitHub-hosted Linux runner with Docker and Python 3.11+.
 The action installs the runner from its own lockfile in a temporary
 environment. It tests the checked-out code on every pull request and needs no
@@ -84,7 +88,7 @@ jobs:
 
 The optional inputs are `path` (default `.`), `domain` (auto-detected) and
 `ha` (default `stable`). Use a job matrix with `fail-fast: false` and
-`ha: [stable, beta]`, then set the action's `with.ha` to `${{ matrix.ha }}`
+`ha: [stable, beta]`, then set the action's `with.ha` to the matrix variable
 to compare both. Use `steps.smoke.outputs.summary` for the JSON report and
 `steps.smoke.outputs.junit` for JUnit XML. Collect available reports in a
 subsequent step on the same runner with `if: always()` to include failures.

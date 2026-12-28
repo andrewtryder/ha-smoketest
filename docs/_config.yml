@@ -1,0 +1,26 @@
+title: ha-smoketest
+description: Check Home Assistant custom integrations locally and in CI
+repository: andrewtryder/ha-smoketest
+baseurl: /ha-smoketest
+plugins:
+  - jekyll-relative-links
+  - jekyll-readme-index
+  - jekyll-optional-front-matter
+defaults:
+  - scope:
+      path: ""
+    values:
+      layout: default
+      render_with_liquid: false
+
+guides:
+  - [Get started, index]
+  - [Check a checkout, developers]
+  - [GitHub Actions, github-actions]
+  - [Local discovery, local]
+  - [Standalone project, standalone]
+  - [Docker Compose, docker]
+  - [Configuration, configuration]
+  - [CI and cron, ci]
+  - [Read results, results]
+  - [Monitoring, monitoring]

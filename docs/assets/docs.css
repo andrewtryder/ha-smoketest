@@ -1,0 +1,46 @@
+:root {
+  color-scheme: light dark;
+  --ink: #19273b;
+  --accent: #006790;
+  --line: #ccdfe9;
+  --wash: #eff8fc;
+  --paper: #fff;
+}
+@media (prefers-color-scheme: dark) {
+  :root {
+    --ink: #e3eef6;
+    --accent: #6bd5ff;
+    --line: #334859;
+    --wash: #172b3a;
+    --paper: #101b26;
+  }
+}
+body { margin: 0 auto; max-width: 69rem; padding: 0 5vw 4rem; font: 1rem/1.65 system-ui, sans-serif; background: var(--paper); color: var(--ink); }
+a { color: var(--accent); text-underline-offset: .18em; }
+a:hover { text-decoration-thickness: .17em; }
+.skip { position: absolute; transform: translateY(-150%); background: var(--paper); }
+.skip:focus { transform: none; }
+header, .brand { display: flex; align-items: center; gap: .65rem; }
+header { justify-content: space-between; border-bottom: 1px solid var(--line); padding: 1.1rem 0; }
+.brand { font-size: 1.3rem; text-decoration: none; font-weight: 700; }
+.brand b { color: var(--ink); }
+.frame { display: grid; grid-template-columns: 13rem minmax(0, 1fr); gap: 5vw; padding-top: 2rem; }
+nav { align-self: start; position: sticky; top: 1rem; }
+nav a { display: block; padding: .38rem .72rem; text-decoration: none; border-radius: .45rem; }
+nav a:hover, nav [aria-current] { background: var(--wash); }
+nav [aria-current] { font-weight: 700; }
+main { max-width: 50rem; overflow-wrap: anywhere; }
+h1, h2, h3 { letter-spacing: -.025em; line-height: 1.25; margin: 1.6em 0 .6em; }
+h1 { margin-top: 0; font-size: clamp(1.9rem, 4vw, 2.65rem); }
+pre, :not(pre) > code { background: var(--wash); border-radius: .38rem; padding: .1em .28em; }
+code { font-size: .92em; }
+pre, table { display: block; overflow-x: auto; }
+pre { padding: 1rem; border-left: .2rem solid #09a8e5; }
+table { border-collapse: collapse; }
+th, td { border: 1px solid var(--line); padding: .52rem .8rem; text-align: left; }
+th { background: var(--wash); }
+img { max-width: 100%; }
+@media (max-width: 48rem), (max-height: 32rem) {
+  .frame { display: block; padding-top: .8rem; }
+  nav { position: static; display: flex; overflow-x: auto; white-space: nowrap; margin-bottom: 1.6rem; }
+}

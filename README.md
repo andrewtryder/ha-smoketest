@@ -41,9 +41,22 @@ ha-smoketest check --ha stable --ha beta
 ha-smoketest check --github andrewtryder/ha-eversource
 ```
 
-[Add the GitHub Action to your repo](docs/developers.md#github-actions) ·
+[Set up GitHub Actions](docs/github-actions.md) ·
 [Run with just Docker](docs/developers.md#docker) ·
 [Read the results](docs/results.md)
+
+## Check pull requests on stable and beta
+
+With the development checkout or v0.6.0+, run this in your HACS repository.
+
+```sh
+ha-smoketest init --github-actions --repo OWNER/REPO
+```
+
+Commit the generated workflow and optionally copy the badge into your README.
+Each job reports the resolved HA version, imported modules and how to
+reproduce the result locally. No vendor login is required.
+[Setup and action pinning](docs/github-actions.md) · [Manual v0.5.0 setup](docs/developers.md#github-actions)
 
 ## Test several local checkouts
 

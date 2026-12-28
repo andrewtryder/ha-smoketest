@@ -63,3 +63,11 @@ Maintainers can configure a scoped `RELEASE_PLEASE_TOKEN` to trigger CI on
 generated PRs. The fallback GitHub token requires Actions permission to create
 PRs and its generated events may require manually starting checks. Release
 credentials belong only in the main-branch release workflow.
+
+## Documentation
+
+Edit the guides directly in `docs/`. GitHub Pages can build the same
+Markdown with the branded Jekyll layout. To publish after review, select
+**Settings → Pages → Deploy from a branch → main → /docs** in the repository.
+Update `guides` in `docs/_config.yml` when adding a page. Keep links
+between guides relative and link files outside `docs/` to GitHub.

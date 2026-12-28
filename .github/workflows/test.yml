@@ -97,3 +97,23 @@ jobs:
           tags: ha-smoketest:arm64-test
       - name: Validate the bundled plan without a host socket
         run: docker run --rm --platform linux/arm64 ha-smoketest:arm64-test validate
+
+  docs:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - name: Build the GitHub Pages guides without deploying
+        uses: actions/jekyll-build-pages@44a6e6beabd48582f863aeeb6cb2151cc1716697 # v1
+        with:
+          source: ./docs
+          destination: ./_site
+      - name: Verify the guide index, links and branding
+        run: |
+          test -s _site/assets/icon.png
+          test -s _site/assets/docs.css
+          grep -F 'github-actions.html' _site/index.html
+          grep -F 'ha-smoketest init --github-actions' _site/github-actions.html
+          grep -F 'aria-label="Documentation"' _site/developers.html
