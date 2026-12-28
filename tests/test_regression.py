@@ -160,3 +160,64 @@ class RegressionTests(unittest.TestCase):
             self.obj["homeassistant_version"] = value
             self.assertNotIn("ha_smoketest_build", export.render_influx(self.obj))
             self.assertNotIn("ha_smoketest_build", reporting.render_prometheus(self.obj))
+
+    def test_bounded_unknown_diagnostics_and_tracking(self):
+        client = HomeAssistant("http://localhost")
+        states = {"sensor.level": "private-text", "sensor.private_optional": "unknown",
+                  "event.private_motion": "unknown", "button.private_sync": "unknown",
+                  "sensor.private_alarm": "unknown", "button.empty": "", "event.offline": "unavailable",
+                  "binary_sensor.contact": "unknown", "light.test": "unknown"}
+        ids = set(states) | {"event.missing"}
+        probes = {"level": "sensor.level", "optional": "sensor.*_optional", "miss": "event.missing",
+                  "sync": "button.*_sync", "offline": "event.offline", "empty": "button.empty"}
+        spec = dict(domain="demo", setup="flow", _track_entities=True,
+                    expect=dict(min_entities=1, entity_ids=[], allow_unknown=["sensor.private_optional"],
+                                report_entities=probes))
+        row = self.obj["results"][0]
+        registry = [{"config_entry_id": "x", "entity_id": key} for key in ids]
+        with patch.object(client, "configure"), patch.object(client, "registry", return_value=registry), \
+                patch.object(client, "call", side_effect=[[{"entry_id": "x", "state": "loaded"}],
+                    [{"entity_id": key, "state": value} for key, value in states.items()]]):
+            cli.check_entry(client, "demo", spec, row, 3)
+        self.assertEqual(row["entities"], dict(total=10, healthy=1, unknown=8, unavailable=1))
+        self.assertEqual(row["expected_unknown"], 3)
+        detail = row["entity_diagnostics"]
+        self.assertEqual(detail["unknown_by_type"], dict(sensor=2, binary_sensor=1, event=2, button=2, other=1))
+        self.assertEqual(detail["observed"], dict(level="healthy", optional="unknown", miss="missing",
+                                                 sync="unknown", offline="unavailable", empty="empty"))
+        self.assertIn("1 optional, 2 uninitialized, 5 unexpected", reporting.format_result_block(row))
+        self.assertNotIn("private", json.dumps(row))
+        influx = export.render_influx(self.obj)
+        prom = reporting.render_prometheus(self.obj)
+        for key, value in {"unknown_sensor": 2, "healthy_or_expected": 4, "unknown_unexpected": 5,
+                           "entities_unknown": 8, "state_optional": 1, "state_miss": 3}.items():
+            self.assertIn(f"{key}={value}i", influx)
+            self.assertIn(f"ha_smoketest_{key}{{", prom)
+        self.assertNotIn("private", influx + prom)
+        regression.accept(self.obj, self.baseline, False)
+        self.assertNotIn("state_optional", self.baseline.read_text())
+        self.assertEqual(regression.compare(regression.load(self.baseline), self.obj), [])
+        detail["observed"]["bad,field"] = "unknown"
+        with self.assertRaises(ValueError):
+            export.render_influx(self.obj)
+
+    def test_probes_cannot_relax_readiness_or_choose_between_devices(self):
+        client = HomeAssistant("http://localhost")
+        ids = ["button.sync", "sensor.a_level", "sensor.b_level"]
+        spec = dict(domain="demo", setup="flow", expect=dict(min_entities=1, entity_ids=["button.sync"],
+                    report_entities={"sync": "button.sync", "level": "sensor.*_level"}))
+        registry = [{"config_entry_id": "x", "entity_id": key} for key in ids]
+        row = reporting.new_result_row("owner/demo", "demo")
+        with patch.object(client, "configure"), patch.object(client, "registry", return_value=registry), \
+                patch("ha_smoketest.homeassistant.time.sleep", side_effect=TimeoutError), \
+                patch.object(client, "call", side_effect=[[{"entry_id": "x", "state": "loaded"}],
+                    [{"entity_id": key, "state": "unknown"} for key in ids]]):
+            cli.check_entry(client, "demo", spec, row, 3)
+        self.assertEqual(row["failure_category"], "entity_readiness_timeout")
+        self.assertEqual(row["entity_diagnostics"]["unexpected"], 3)
+        self.assertEqual(row["entity_diagnostics"]["observed"]["level"], "ambiguous")
+        for probes in ({"bad,alias": "sensor.a"}, {"level": "sensor.*"}, {"level": "sensor.a*"},
+                       {"level": "${ENV}"}, [], {chr(97+i): "sensor.x" for i in range(17)}):
+            with self.assertRaises(config.Invalid):
+                config.validate(dict(version=1, integrations={"owner/demo": dict(domain="demo",
+                                expect=dict(report_entities=probes))}), Path.cwd())

@@ -8,6 +8,7 @@ import sys
 from datetime import datetime, timezone
 from pathlib import Path
 
+from .entity_diagnostics import metrics as entity_metrics
 from .reporting import PASSED, RESULT_CODES, SCHEMA_VERSION, SUCCESS_FIELDS, check_type, coverage_fields, versions
 
 
@@ -81,6 +82,9 @@ def render_influx(report, *, runner=None, environment="test", suite="manual",
                 if type(count) is not int or not 0 <= count <= 2**53:
                     raise ValueError
                 metrics.append(f"entities_{key}={count}i")
+            if extra := entity_metrics(row):
+                metrics.extend(f"{key}={value}i" for key, value in extra.items())
+                metrics.append(f"health_observed_timestamp_seconds={seconds}i")
         lines.append(f"ha_smoketest,{tags},integration={domain} {','.join(metrics)} {nanos}")
     if pair := versions(report):
         runner_version, ha_version = pair

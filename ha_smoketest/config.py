@@ -8,6 +8,8 @@ from zoneinfo import ZoneInfo, ZoneInfoNotFoundError
 import yaml
 from dotenv import dotenv_values
 
+from .entity_diagnostics import ALIAS, SELECTOR
+
 ENV = re.compile(r"\$\{([A-Za-z_][A-Za-z_0-9]*)\}")
 SECRET = re.compile(r"password|secret|token|api_key", re.I)
 REPO = r"[A-Za-z0-9-]+/[A-Za-z0-9_-][A-Za-z0-9_.-]*"
@@ -171,11 +173,15 @@ def validate(cfg, base, only=None, *, include_disabled=False, env_root=None):
             if domain == "voipms":
                 check("user" in seen, "voipms needs an explicit user step")
             expect = spec.setdefault("expect", {})
-            fields(expect, "min_entities entity_ids allow_unknown", "expect")
+            fields(expect, "min_entities entity_ids allow_unknown report_entities", "expect")
             check(number(expect.setdefault("min_entities", 1)), "invalid min_entities")
             ids = expect.setdefault("entity_ids", [])
             check(isinstance(ids, list) and all(matches(NAME + r"\.[a-z0-9_]+", x) for x in ids),
                   "invalid entity_ids")
+            probes = expect.get("report_entities", {})
+            check(isinstance(probes, dict) and len(probes) <= 16 and all(
+                matches(ALIAS, alias) and matches(SELECTOR, selector)
+                for alias, selector in probes.items()), "invalid report_entities")
             allowed = expect.get("allow_unknown", [])
             check(isinstance(allowed, list) and all(matches(NAME + r"\.[a-z0-9_]+", x) for x in allowed)
                   and not set(ids).intersection(allowed), "invalid or required allow_unknown entity")

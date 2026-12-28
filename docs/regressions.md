@@ -69,11 +69,44 @@ expect:
   min_entities: 1
   entity_ids: [sensor.example_level]
   allow_unknown: [sensor.example_last_event]
+  report_entities:
+    level: sensor.example_level
+    last_event: sensor.*_last_event
 ```
 
 An allowed unknown counts as expected only for comparison. It cannot
 satisfy readiness, hide an unavailable entity or override a required ID.
 The report and metrics retain the actual counts.
+
+### Understand an unknown count
+
+A fresh button may never have been pressed and an event may never have
+fired. Each flow snapshot splits its raw unknown count into three groups.
+
+- **Optional** covers literal `unknown` states on exact `allow_unknown` IDs.
+- **Uninitialized** covers other non-required buttons and events with
+  literal `unknown`. This is a startup heuristic. Require an ID explicitly
+  if its initial state matters.
+- **Unexpected** covers the rest, including missing or empty states for
+  enabled entries. Unavailable entities retain their own count.
+
+Only the first two groups are discounted in baseline comparisons. The
+`entity_diagnostics.unknown_by_type` counts give a second view of the same
+unknowns (sensor, binary sensor, button, event, other). Do not add the two
+views together. Influx and Prometheus expose `unknown_<group>`,
+`unknown_<type>` and `healthy_or_expected` alongside the original metrics.
+
+The optional `report_entities` map watches up to 16 entities. Pick public
+aliases of up to 32 lowercase letters or underscores starting with a letter.
+Use an exact ID or `domain.*_suffix` for a varying device prefix. Matching
+is limited to this entry's enabled entities. A selector cannot waive a failure.
+Only the alias and health category appear in `entity_diagnostics.observed`.
+Each `state_<alias>` metric uses 0 healthy, 1 unknown, 2 unavailable, 3 missing,
+4 empty or 5 ambiguous. No matching IDs or state values are exported.
+Keep private names out of aliases and required IDs. Existing required-entity
+diagnostics still include configured IDs.
+
+### Track individual changes
 
 Use `run --track-entities` for the first report to detect replacements
 even when counts stay flat. A tracked baseline automatically enables tracking

@@ -26,6 +26,9 @@ def _apply_failure(row, exc: Failure) -> None:
         row["setup_duration_seconds"] = details.pop("setup_duration_seconds")
     if "required_entities" in details:
         row["required_entities"] = details.pop("required_entities")
+    for key in ("entity_diagnostics", "expected_unknown"):
+        if value := details.pop(key, None):
+            row[key] = value
     if "entities_total" in details:
         row["entities"] = {
             "total": details.pop("entities_total"),
@@ -67,6 +70,8 @@ def check_entry(ha, name, spec, row, timeout):
             "unavailable": result.entities_unavailable,
         }
         row["required_entities"] = result.required_entities
+        if result.entity_diagnostics:
+            row["entity_diagnostics"] = result.entity_diagnostics
         if result.expected_unknown:
             row["expected_unknown"] = result.expected_unknown
         if result.entity_health is not None:

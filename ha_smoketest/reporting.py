@@ -13,6 +13,8 @@ from datetime import datetime, timezone
 from pathlib import Path
 from typing import Any
 
+from .entity_diagnostics import metrics as entity_metrics
+
 SCHEMA_VERSION = "1.1"
 RESULT_CODES = {"FAIL": 0, "PASS": 1, "SKIPPED": 2, "IMPORTED": 3, "NOT_RUN": 4, "PLATFORM_OK": 5}
 PASSED = {"flow": "PASS", "platform": "PLATFORM_OK", "import": "IMPORTED"}
@@ -93,6 +95,7 @@ class CheckResult:
     entities_unavailable: int
     required_entities: list[dict[str, Any]] = field(default_factory=list)
     expected_unknown: int = 0
+    entity_diagnostics: dict[str, Any] | None = None
     entity_health: dict[str, str] | None = None
 
 
@@ -231,7 +234,11 @@ def format_result_block(row: dict[str, Any]) -> str:
     total = entities.get("total", 0)
 
     if status == "PASS":
-        return f"{header} ({healthy}/{total} healthy entities)"
+        message = f"{header} ({healthy}/{total} healthy entities)"
+        if entities.get("unknown") and (detail := row.get("entity_diagnostics")):
+            message += (f"\n  Unknown: {detail['optional']} optional, "
+                        f"{detail['uninitialized']} uninitialized, {detail['unexpected']} unexpected")
+        return message
     if status == "PLATFORM_OK":
         modules = ", ".join(row["diagnostics"]["modules"])
         return f"{header} ({modules}, setup not tested)"
@@ -483,6 +490,11 @@ def render_prometheus(
 
         diag = row.get("diagnostics") or {}
         if diag.get("entities_checked"):
+            for key, count in entity_metrics(row).items():
+                metric = "ha_smoketest_" + key
+                description = ("Configured entity health code." if key.startswith("state_")
+                               else "Count of entities by health classification.")
+                series.setdefault(metric, (description, []))[1].append(f"{metric}{{{labels}}} {count}")
             entities = row.get("entities") or {}
             series["ha_smoketest_entities_unknown"][1].append(
                 f"ha_smoketest_entities_unknown{{{labels}}} {int(entities.get('unknown', 0))}"
