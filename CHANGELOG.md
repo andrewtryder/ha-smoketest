@@ -1,5 +1,17 @@
 # Changelog
 
+## [0.7.0](https://github.com/andrewtryder/ha-smoketest/compare/v0.6.0...v0.7.0) (2026-12-28)
+
+
+### Features
+
+* compare smoke tests with reviewed baselines and report runtime versions ([#19](https://github.com/andrewtryder/ha-smoketest/issues/19)) ([f76dcf8](https://github.com/andrewtryder/ha-smoketest/commit/f76dcf8e947fa263da772dd97ed896dffb7c1718))
+
+
+### Documentation
+
+* simplify the developer quick start and move setup details into guides ([#17](https://github.com/andrewtryder/ha-smoketest/issues/17)) ([79906f6](https://github.com/andrewtryder/ha-smoketest/commit/79906f66bd2aa658dd4b942190c28ec07c93466e))
+
 ## [0.6.0](https://github.com/andrewtryder/ha-smoketest/compare/v0.5.0...v0.6.0) (2026-12-28)
 
 
