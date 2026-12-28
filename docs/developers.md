@@ -4,6 +4,31 @@ Use a trusted checkout with a standard HACS layout. The runner checks the
 working tree, including uncommitted changes. It never needs your home
 Home Assistant URL or token. Versioned examples use v0.5.0.
 
+## How the checks work together
+
+Consider a weather integration that exposes a temperature sensor.
+Each check answers a different question about the same release.
+
+| Check | Example of a problem it can catch |
+| --- | --- |
+| [HACS Action](https://www.hacs.xyz/docs/publish/action/) | The repository is missing `hacs.json`. |
+| [Hassfest](https://contributors.home-assistant.io/blog/2020/04/16/hassfest/) | The integration manifest contains an invalid domain. |
+| [pytest](https://docs.pytest.org/en/stable/) | A conversion test catches a bug where 32 °F becomes 32 °C instead of 0 °C. |
+| [ha-smoketest platform check](github-actions.md) | A Home Assistant beta removes a class that `sensor.py` imports. |
+| [ha-smoketest setup flow](#go-beyond-imports) | The vendor changes authentication and a fresh setup can no longer sign in. |
+
+**On pull requests**, keep HACS, Hassfest and your pytest suite. Add
+`ha-smoketest check --ha stable --ha beta` to exercise the checkout in
+each Home Assistant image. Compare the resolved versions before claiming
+coverage of two builds. Both tags can point to the same image.
+
+**After release**, a vendor can change its API while every import still
+succeeds. A pytest test using a recorded response will keep seeing the old
+data. If you need to detect that change, [schedule a private run](ci.md)
+against a trusted release with a test account and require the temperature
+sensor to report a value. Keep credentials out of pull request jobs.
+Look for `PASS` on that flow. `PLATFORM_OK` covers imports only.
+
 ## Alternative installations
 
 Use `uvx` for a single run or `uv tool install` for a persistent command as

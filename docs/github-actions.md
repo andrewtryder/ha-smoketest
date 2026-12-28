@@ -1,5 +1,8 @@
 # Test a HACS pull request
 
+Run this workflow alongside HACS, Hassfest and pytest.
+[See what each check catches](developers.md#how-the-checks-work-together).
+
 From a trusted integration checkout containing `custom_components/`, use
 ha-smoketest 0.6.0 or later to generate the workflow. Replace `OWNER/REPO`
 with the integration repository, for example `example/ha-weather`.
