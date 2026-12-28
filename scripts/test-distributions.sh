@@ -11,6 +11,8 @@ root=$PWD
 work=$(mktemp -d)
 trap 'rm -rf "$work"' EXIT
 uv build --out-dir "$work/dist"
+python3 scripts/verify_distributions.py "$work/dist"
+uvx twine check --strict "$work/dist/"*.whl "$work/dist/"*.tar.gz
 mkdir -p "$work/demo/custom_components"
 cp -R tests/fixtures/smoke_demo "$work/demo/custom_components/"
 cd "$work"

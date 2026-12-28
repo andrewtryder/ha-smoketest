@@ -102,6 +102,8 @@ jobs:
           echo "Published $IMAGE:$TAG at $DIGEST" >> "$GITHUB_STEP_SUMMARY"
 
   distributions:
+    outputs:
+      manifest: ${{ steps.hash.outputs.manifest }}
     name: Build and check Python distributions
     needs: release-please
     if: needs.release-please.outputs.created == 'true'
@@ -125,7 +127,17 @@ jobs:
         run: |
           test "$(git rev-parse HEAD)" = "${{ needs.release-please.outputs.sha }}"
           bash scripts/test-distributions.sh
-      - uses: actions/upload-artifact@b7c566a772e6b6bfb58ed0dc250532a479d7789f # v6.0.0
+      - name: Record validated distribution checksums
+        id: hash
+        run: |
+          set -euo pipefail
+          sha256sum dist/*.whl dist/*.tar.gz | tee checksums.txt >> "$GITHUB_STEP_SUMMARY"
+          echo "manifest=$(sha256sum checksums.txt | cut -d ' ' -f1)" >> "$GITHUB_OUTPUT"
+      - name: Check for an existing PyPI release
+        env:
+          TAG: ${{ needs.release-please.outputs.tag }}
+        run: python3 scripts/check_pypi_release.py
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: python-packages
           path: dist/
@@ -141,8 +153,16 @@ jobs:
     permissions:
       id-token: write
     steps:
-      - uses: actions/download-artifact@37930b1c2abaa49bbe596cd826c3c89aef350131 # v7.0.0
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
         with:
           name: python-packages
           path: dist/
-      - uses: pypa/gh-action-pypi-publish@7245906fb61fa33a13554f9d5fb856fe61758086 # release/v1
+      - name: Verify downloaded packages against the reviewed checksums
+        env:
+          EXPECTED: ${{ needs.distributions.outputs.manifest }}
+        run: |
+          set -euo pipefail
+          test "$(find dist -mindepth 1 | wc -l)" -eq 2
+          sha256sum dist/*.whl dist/*.tar.gz > checksums.txt
+          test "$(sha256sum checksums.txt | cut -d ' ' -f1)" = "$EXPECTED"
+      - uses: pypa/gh-action-pypi-publish@7245906fb61fa33a13554f9d5fb856fe61758086 # v1.14.3

@@ -1,0 +1,2 @@
+# The checkout-only tests rely on fixtures and CI files outside the distribution.
+prune tests

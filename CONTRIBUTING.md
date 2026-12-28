@@ -79,17 +79,33 @@ Python 3.11+. It builds a source distribution and wheel, installs each
 outside the checkout and checks the CLI and templates. It leaves both
 packages in a new `dist/` directory. PR jobs have read-only permissions.
 
-Before the first PyPI release, verify ownership or availability of
-`ha-smoketest`. Configure a [PyPI Trusted Publisher](https://docs.pypi.org/trusted-publishers/adding-a-publisher/)
-for the repository owner, repository name, workflow filename
-`release-please.yml` and environment `pypi`. Use a pending publisher for
-a new project. Protect that GitHub environment with release reviewers
-and restrict deployments to main. No static PyPI token is needed.
+Before the first upload, use [PyPI account publishing](https://pypi.org/manage/account/publishing/)
+to add a pending GitHub publisher. For an existing project you own, use its
+Publishing settings instead.
 
-The release workflow builds from the release SHA and checks the tag.
-After distribution tests and Docker verification pass, a separate job
-downloads those artifacts and publishes them using OIDC. Only that job
-gets an ID token. Verify both artifacts and run
+| Setting | Value |
+| --- | --- |
+| PyPI project | `ha-smoketest` |
+| Owner | `andrewtryder` |
+| Repository | `ha-smoketest` |
+| Workflow filename | `release-please.yml` |
+| Environment | `pypi` |
+
+A pending publisher does not reserve the name. Protect the GitHub `pypi`
+environment with required reviewers and allow only the `main` branch.
+Publishing runs in the same workflow that creates the release so it also
+works when the tag was created with the default GitHub token. No static
+PyPI token is needed.
+
+The workflow checks the release commit, tag, distribution metadata, archive
+contents and fresh installs. It records SHA-256 checksums and stops if the
+version is already on PyPI or the lookup fails. After Docker verification,
+review the checksums in the Actions summary before approving the `pypi`
+deployment. The publishing job downloads the validated artifacts, verifies
+their checksums and publishes via OIDC. Only this job gets an ID token.
+To validate a branch without publishing, use the Tests workflow on a PR.
+
+Verify both artifacts and run
 `uvx --from ha-smoketest==X.Y.Z ha-smoketest check --dry-run` in a
 trusted integration checkout. If publication fails, inspect PyPI and the
 original workflow before retrying. Never replace an existing version.
