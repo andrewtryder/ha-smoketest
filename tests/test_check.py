@@ -9,6 +9,7 @@ import unittest
 from unittest.mock import patch
 from urllib.error import HTTPError
 from zipfile import ZipFile
+from xml.etree import ElementTree as ET
 
 from ha_smoketest import cli, config, runtime
 
@@ -164,3 +165,53 @@ integrations:
         self.assertNotIn("demo", self.contents[1])
         self.assertEqual(len(self.report()["results"]), 2)
         self.assertIn("check-env", self.out.getvalue())
+
+    def test_clean_pass_never_removes_existing_reports(self):
+        self.assertEqual(cli.main(["check", "--clean-on-success"]), 0)
+        folder = Path("smoketest-results")
+        self.assertFalse(folder.exists())
+        folder.mkdir()
+        (folder / "summary.json").write_text("old")
+        self.assertEqual(cli.main(["check", "--clean-on-success", "--junit"]), 0)
+        self.assertEqual((folder / "summary.json").read_text(), "old")
+        self.assertEqual(ET.parse(folder / "junit.xml").find("testcase").get("name"), "demo")
+
+    def test_junit_per_target_preserves_failure_without_raw_output(self):
+        self.probe.side_effect = [runtime.Failure("import_failure", "Failed", "PRIVATE"), ["sensor"]]
+        args = ["check", "--ha", "stable", "--ha", "beta", "--clean-on-success", "--junit"]
+        self.assertEqual(cli.main(args), 1)
+        folder = Path("smoketest-results")
+        junit = folder / "stable/junit.xml"
+        self.assertNotIn("PRIVATE", junit.read_text())
+        self.assertEqual(ET.parse(junit).getroot().get("failures"), "1")
+        self.assertEqual(self.report("stable")["exit_code"], 1)
+        self.assertFalse((folder / "beta/summary.json").exists())
+        case = ET.parse(folder / "beta/junit.xml").find("testcase")
+        self.assertIn("beta.platform", case.get("classname"))
+
+    def test_runner_failure_and_skips(self):
+        self.ha.onboard.side_effect = RuntimeError("PRIVATE")
+        self.assertEqual(cli.main(["check", "--junit", "--clean-on-success"]), 2)
+        junit = Path("smoketest-results/junit.xml")
+        suite = ET.parse(junit).getroot()
+        self.assertEqual([suite.get(k) for k in ("tests", "errors", "skipped")], ["2", "1", "1"])
+        self.assertIn("startup_timeout_seconds", self.err.getvalue())
+        self.assertNotIn("PRIVATE", junit.read_text())
+        self.ha.onboard.side_effect = None
+        self.ha.check.side_effect = config.Missing("UNSET")
+        Path("smoketest.yaml").write_text("""version: 1
+runner: {fail_on_skipped: false}
+integrations:
+  org/a: {domain: demo, local_path: .}
+""")
+        self.assertEqual(cli.main(["run", "--junit", "--clean-on-success"]), 0)
+        self.assertEqual(self.report()["results"][0]["status"], "SKIPPED")
+        self.assertEqual(ET.parse(junit).getroot().get("skipped"), "1")
+
+    def test_junit_write_failure_retains_summary(self):
+        path = Path("smoketest-results/junit.xml")
+        path.mkdir(parents=True)
+        self.assertEqual(cli.main(["check", "--junit", "--clean-on-success"]), 2)
+        self.assertIn("Unable to write junit.xml", self.err.getvalue())
+        self.assertEqual(self.report()["status"], "PASS")
+        self.assertEqual(sorted(p.name for p in path.parent.iterdir()), ["junit.xml", "summary.json"])

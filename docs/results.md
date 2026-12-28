@@ -204,8 +204,34 @@ fails. Check the exit code.
 
 This tests fresh installation from GitHub tag archives or local snapshots. It does not install
 the HACS UI, run Supervisor apps, follow interactive OAuth redirects, seed
-tokens, discover repositories, or verify long-term refresh behavior.
+tokens or verify long-term refresh behavior.
 An entity with a value may still be stale. Use additional tests for data quality.
+
+## JUnit and cleanup
+
+```sh
+ha-smoketest check --ha stable --ha beta --junit
+ha-smoketest run --isolate --clean-on-success --junit
+```
+
+Both commands support `--junit`. Read `junit.xml` in the results directory
+or, for multiple Home Assistant targets, in each tag subdirectory.
+Each case identifies the domain, requested HA tag and check type. Failures
+use fixed guidance. Skipped and unrun checks appear as skipped. Infrastructure
+failures add a runner error. The CLI exit code still enforces the skip policy.
+Invalid inputs and discovery errors can stop the command before reporting.
+
+The public live CircleCI job stores the XML as test results. With the
+updated reusable GitHub Action, `steps.smoke.outputs.junit` gives the path
+alongside `steps.smoke.outputs.summary`. Use a step with `if: always()` to
+collect available reports after a failed check.
+
+By default the runner keeps JSON. With `--clean-on-success`, each fully
+passing target skips writing a new `summary.json`. Explicit JUnit and
+Prometheus files are retained. Failures and skips keep their JSON even
+when skips are allowed. Previous files are never deleted by this option.
+Choose a fresh results directory for each CI run and leave this flag off
+if you use JSON for monitoring or export.
 
 ## Trust and cleanup
 

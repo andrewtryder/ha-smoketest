@@ -10,7 +10,7 @@ import argparse
 from pathlib import Path
 from urllib.error import HTTPError
 
-from . import reporting, runtime
+from . import junit, reporting, runtime
 from .config import TAG, Invalid, Missing, environment, load, matches, variables
 from .homeassistant import Failure, HomeAssistant
 
@@ -184,7 +184,7 @@ def save(report, folder):
 
 
 def run(cfg, base, *, prometheus_file=None, env_override=None, partial=False,
-        isolate=False, propagate_interrupt=False):
+        isolate=False, propagate_interrupt=False, write_junit=False, clean_on_success=False):
     started_at = reporting.utc_now()
     start_mono = time.monotonic()
     env_label = reporting.detect_environment(
@@ -232,6 +232,8 @@ def run(cfg, base, *, prometheus_file=None, env_override=None, partial=False,
 
     if interrupted and propagate_interrupt:
         raise KeyboardInterrupt
+    if report["infrastructure_error"]:
+        print("Try: " + reporting.phase_hint(report["phase"]), file=sys.stderr)
     report["coverage"] = reporting.coverage(report["results"])
     for row in report["results"]:
         if row["status"] == "FAIL":
@@ -243,20 +245,33 @@ def run(cfg, base, *, prometheus_file=None, env_override=None, partial=False,
     ))
 
     results_dir = base / cfg["runner"]["results_dir"]
-    try:
-        save(report, results_dir)
-    except OSError:
-        print("Unable to write summary", file=sys.stderr)
-        return 2
-
+    # Never unlink an earlier run's artifacts or clean a caller-owned directory.
+    clean = clean_on_success and code == 0 and all(
+        row["status"] in reporting.PASSED.values() for row in report["results"]
+    )
+    output_error = False
+    if write_junit:
+        try:
+            junit.write(report, cfg["homeassistant"]["version"], results_dir)
+        except OSError:
+            print("Unable to write junit.xml. Check results directory permissions.", file=sys.stderr)
+            output_error = True
     prom_path = prometheus_file or cfg["runner"].get("prometheus_file")
     if prom_path is not None:
         try:
             reporting.write_prometheus(report, Path(prom_path))
         except OSError:
             print("Unable to write Prometheus metrics", file=sys.stderr)
+            output_error = True
+    if not clean or output_error:
+        try:
+            save(report, results_dir)
+        except OSError:
+            print("Unable to write summary. Check results directory permissions.", file=sys.stderr)
             return 2
-    return code
+    else:
+        print("All checks passed. No new summary.json written.")
+    return 2 if output_error else code
 
 
 def interrupt(signum, frame):
@@ -285,8 +300,20 @@ def check_env(cfg):
     return code
 
 
+def report_options(parser):
+    parser.add_argument("--junit", action="store_true", help="write junit.xml in each results directory")
+    parser.add_argument("--clean-on-success", action="store_true",
+                        help="omit new summary.json when every check passes, retaining explicit exports")
+
+
 def main(argv=None):
     argv = sys.argv[1:] if argv is None else argv
+    if argv and argv[0] == "discover":
+        from . import onboarding
+        return onboarding.main(argv[1:])
+    if argv and argv[0] == "doctor":
+        from . import doctor
+        return doctor.main(argv[1:])
     if argv and argv[0] == "check":
         from . import check
         return check.main(argv[1:])
@@ -297,8 +324,9 @@ def main(argv=None):
         from . import export
         return export.main(argv[1:])
     parser = argparse.ArgumentParser(prog="ha-smoketest", description=__doc__)
-    parser.add_argument("command", choices=("check", "init", "validate", "check-env", "run", "export"),
+    parser.add_argument("command", choices=("discover", "doctor", "check", "init", "validate", "check-env", "run", "export"),
                         help="Start with check in an integration checkout or init to create a monitoring project")
+    report_options(parser)
     parser.add_argument("--isolate", action="store_true", help="run each integration in its own HA container")
     parser.add_argument("--ha", metavar="TAG", help="run only: override the configured HA version")
     parser.add_argument("--results-dir", type=Path, help="override results_dir for this run")
@@ -326,8 +354,10 @@ def main(argv=None):
         help="run only: override execution environment label (local, circleci, github_actions)",
     )
     args = parser.parse_args(argv)
-    if args.command in ("check", "init", "export"):
+    if args.command in ("discover", "doctor", "check", "init", "export"):
         parser.error(f"put {args.command} first, followed by its options")
+    if (args.junit or args.clean_on_success) and args.command != "run":
+        parser.error("--junit and --clean-on-success are only for run or check")
     if (args.isolate or args.ha is not None) and args.command != "run":
         parser.error("--isolate and --ha are only for run")
     if args.ha is not None and not matches(TAG, args.ha):
@@ -370,6 +400,8 @@ def main(argv=None):
             env_override=args.environment,
             partial=bool(args.only),
             isolate=args.isolate,
+            write_junit=args.junit,
+            clean_on_success=args.clean_on_success,
         )
     finally:
         signal.signal(signal.SIGTERM, previous)

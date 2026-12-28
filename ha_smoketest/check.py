@@ -44,8 +44,9 @@ def check(args, snapshot):
         folder = args.results_dir / tag if len(versions) > 1 else args.results_dir
         plan["homeassistant"]["version"] = tag
         plan["runner"]["results_dir"] = str(folder)
-        print(f"Home Assistant {tag} → {folder / 'summary.json'}", flush=True)
-        codes[tag] = cli.run(plan, Path.cwd(), propagate_interrupt=True)
+        print(f"Home Assistant {tag} → {folder}", flush=True)
+        codes[tag] = cli.run(plan, Path.cwd(), propagate_interrupt=True,
+                             write_junit=args.junit, clean_on_success=args.clean_on_success)
     if len(codes) > 1:
         print("Compatibility  " + "  ".join(
             f"{tag} {('PASS', 'FAIL', 'ERROR')[code]}" for tag, code in codes.items()
@@ -67,7 +68,10 @@ def main(argv):
     parser.add_argument("--dry-run", action="store_true", help="check the source layout without Docker")
     default = "/results" if os.environ.get("HA_SMOKETEST_CONTAINER") == "1" else "smoketest-results"
     parser.add_argument("--results-dir", type=Path, default=Path(default))
+    cli.report_options(parser)
     args = parser.parse_args(argv)
+    if args.dry_run and (args.junit or args.clean_on_success):
+        parser.error("--dry-run does not create reports")
     previous = signal.signal(signal.SIGTERM, cli.interrupt)
     try:
         with tempfile.TemporaryDirectory(prefix="ha-source-") as directory:

@@ -53,7 +53,15 @@ jobs:
       - name: Verify discovered platform coverage
         env:
           REPORT: ${{ steps.smoke.outputs.summary }}
+          JUNIT: ${{ steps.smoke.outputs.junit }}
         run: |
+          python - "$JUNIT" <<'PYTHON'
+          import sys
+          from xml.etree import ElementTree
+          suite = ElementTree.parse(sys.argv[1]).getroot()
+          assert suite.get("tests") == "1" and suite.get("failures") == "0"
+          assert suite.find("testcase").get("name") == "smoke_demo"
+          PYTHON
           jq -e '.results[0] | .status == "PLATFORM_OK" and .diagnostics.modules == ["config_flow","sensor"]' "$REPORT"
       - name: Test the packaged runner with Docker Compose
         run: bash scripts/test-compose.sh

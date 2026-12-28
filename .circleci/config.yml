@@ -107,7 +107,7 @@ jobs:
             fi
             results=$(mktemp -d)
             printf 'export RESULTS_DIR=%q\n' "$results" >> "$BASH_ENV"
-            uv run --locked ha-smoketest run "$@" --results-dir "$results" --prometheus-file "$results/metrics.prom"
+            uv run --locked ha-smoketest run "$@" --results-dir "$results" --junit --prometheus-file "$results/metrics.prom"
       - when:
           condition: << pipeline.parameters.export_influx >>
           steps:
@@ -128,6 +128,10 @@ jobs:
           command: |
             if [ -n "${RESULTS_DIR:-}" ]; then
               mkdir /tmp/ha-smoketest-artifacts
+              if [ -f "$RESULTS_DIR/junit.xml" ]; then
+                mkdir /tmp/ha-smoketest-tests
+                cp "$RESULTS_DIR/junit.xml" /tmp/ha-smoketest-tests/
+              fi
               for file in summary.json metrics.prom metrics.influx; do
                 if [ -f "$RESULTS_DIR/$file" ]; then
                   cat "$RESULTS_DIR/$file"
@@ -135,6 +139,8 @@ jobs:
                 fi
               done
             fi
+      - store_test_results:
+          path: /tmp/ha-smoketest-tests
       - store_artifacts:
           path: /tmp/ha-smoketest-artifacts
           destination: reports

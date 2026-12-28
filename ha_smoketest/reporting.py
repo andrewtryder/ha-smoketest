@@ -163,9 +163,28 @@ def new_result_row(repo: str, domain: str, level: str = "flow") -> dict[str, Any
     }
 
 
+def phase_hint(phase):
+    return {
+        "integration staging": "Check checkout access and free space in the temporary directory.",
+        "Docker startup": "Run ha-smoketest doctor and check the HA image tag and registry access.",
+        "Home Assistant onboarding": "Check startup_timeout_seconds and Docker memory and networking.",
+        "integration checks": "Run the failing integration alone with --only OWNER/REPO.",
+        "log scan": "Check Docker engine connectivity and log access.",
+        "Docker teardown": "Check Docker for leftover ha-smoketest containers and volumes.",
+    }.get(phase, "Run ha-smoketest doctor to check local prerequisites.")
+
+
 def hint(row):
     """Only fixed guidance goes into reports, never exception text or flow values."""
-    module = row["diagnostics"].get("module")
+    diag = row["diagnostics"]
+    module = diag.get("module")
+    if row.get("failure_category") == "download_failure":
+        if diag.get("http_status") == 404:
+            return "Verify the public repository name and that the requested release exists."
+        if diag.get("http_status") in (403, 429):
+            return "Check GitHub access and rate limits before retrying."
+        if diag.get("title") == "Invalid local component":
+            return "Check local_path, manifest domain, __init__.py and symlinks with doctor."
     if module == "discovery":
         return "No platform or config flow found. Use --import-only for package checks."
     if module == "requirements":
