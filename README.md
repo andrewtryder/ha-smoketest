@@ -41,9 +41,37 @@ ha-smoketest check --ha stable --ha beta
 ha-smoketest check --github andrewtryder/ha-eversource
 ```
 
-[Add the GitHub Action to your repo](docs/developers.md#github-actions) ·
+[Set up GitHub Actions](docs/github-actions.md) ·
 [Run with just Docker](docs/developers.md#docker) ·
 [Read the results](docs/results.md)
+
+## Why use ha-smoketest alongside HACS, Hassfest and pytest?
+
+| Tool | Question it answers |
+| --- | --- |
+| [HACS Action](https://www.hacs.xyz/docs/publish/action/) | Does the repository meet HACS distribution requirements? |
+| [Hassfest](https://contributors.home-assistant.io/blog/2020/04/16/hassfest/) | Do the manifest and other integration metadata follow Home Assistant's rules? |
+| [pytest](https://docs.pytest.org/en/stable/) | Does the integration behave as expected in the scenarios you test? |
+| `ha-smoketest check` | Can a fresh Home Assistant container install the dependencies and import the integration's modules? |
+| `ha-smoketest run` with a configured flow | Can the integration complete setup and get the required entities reporting data? |
+
+Keep your existing checks. Add `check` to pull requests without vendor
+credentials. If a vendor changes its login process overnight, a
+scheduled private flow can catch the failure even when your code hasn't
+changed. [See what each check catches](docs/developers.md#how-the-checks-work-together).
+
+## Check pull requests on stable and beta
+
+With the development checkout or v0.6.0+, run this in your HACS repository.
+
+```sh
+ha-smoketest init --github-actions --repo OWNER/REPO
+```
+
+Commit the generated workflow and optionally copy the badge into your README.
+Each job reports the resolved HA version, imported modules and how to
+reproduce the result locally. No vendor login is required.
+[Setup and action pinning](docs/github-actions.md) · [Manual v0.5.0 setup](docs/developers.md#github-actions)
 
 ## Test several local checkouts
 

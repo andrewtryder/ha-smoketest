@@ -325,7 +325,7 @@ def main(argv=None):
         return export.main(argv[1:])
     parser = argparse.ArgumentParser(prog="ha-smoketest", description=__doc__)
     parser.add_argument("command", choices=("discover", "doctor", "check", "init", "validate", "check-env", "run", "export"),
-                        help="Start with check in an integration checkout or init to create a monitoring project")
+                        help="Start with check in an integration checkout or init for GitHub Actions or a monitoring project")
     report_options(parser)
     parser.add_argument("--isolate", action="store_true", help="run each integration in its own HA container")
     parser.add_argument("--ha", metavar="TAG", help="run only: override the configured HA version")

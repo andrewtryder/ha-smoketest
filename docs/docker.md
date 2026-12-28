@@ -27,7 +27,7 @@ docker compose run --rm --build smoke
 cat smoketest-results/summary.json
 ```
 
-The default [starter](../smoketest.example.yaml) checks USCCB and Eversource
+The default [starter](https://github.com/andrewtryder/ha-smoketest/blob/main/smoketest.example.yaml) checks USCCB and Eversource
 without vendor accounts. The first run downloads the runner dependencies and
 the Home Assistant image. Subsequent runs can reuse the runner image.
 
@@ -70,7 +70,7 @@ independently of registry availability.
 
 ## Change the plan
 
-Run the [daily collection](../examples/daily.yaml) or provide your own
+Run the [daily collection](https://github.com/andrewtryder/ha-smoketest/blob/main/examples/daily.yaml) or provide your own
 untracked configuration. The daily collection checks two public flows and
 checks eight integrations’ platform modules. No login flows run for those eight.
 

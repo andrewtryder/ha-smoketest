@@ -28,7 +28,7 @@ Pushes and pull requests use only the bundled fixture and local tests.
 The live examples can fail if a provider blocks the runner or the current
 day’s feed has not yet been published.
 
-For CircleCI, [`.circleci/config.yml`](../.circleci/config.yml) runs unit tests
+For CircleCI, [`.circleci/config.yml`](https://github.com/andrewtryder/ha-smoketest/blob/main/.circleci/config.yml) runs unit tests
 and tests the native and Compose runners on every push. The Docker tests use
 the `machine` executor for a local daemon, bind mounts and loopback access. Live credential-free checks are
 gated behind the `live-smoketest` workflow, which runs when `run_live=true`

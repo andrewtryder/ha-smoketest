@@ -2,12 +2,37 @@
 
 Use a trusted checkout with a standard HACS layout. The runner checks the
 working tree, including uncommitted changes. It never needs your home
-Home Assistant URL or token. These commands target v0.5.0.
+Home Assistant URL or token. Versioned examples use v0.5.0.
+
+## How the checks work together
+
+Consider a weather integration that exposes a temperature sensor.
+Each check answers a different question about the same release.
+
+| Check | Example of a problem it can catch |
+| --- | --- |
+| [HACS Action](https://www.hacs.xyz/docs/publish/action/) | The repository is missing `hacs.json`. |
+| [Hassfest](https://contributors.home-assistant.io/blog/2020/04/16/hassfest/) | The integration manifest contains an invalid domain. |
+| [pytest](https://docs.pytest.org/en/stable/) | A conversion test catches a bug where 32 °F becomes 32 °C instead of 0 °C. |
+| [ha-smoketest platform check](github-actions.md) | A Home Assistant beta removes a class that `sensor.py` imports. |
+| [ha-smoketest setup flow](#go-beyond-imports) | The vendor changes authentication and a fresh setup can no longer sign in. |
+
+**On pull requests**, keep HACS, Hassfest and your pytest suite. Add
+`ha-smoketest check --ha stable --ha beta` to exercise the checkout in
+each Home Assistant image. Compare the resolved versions before claiming
+coverage of two builds. Both tags can point to the same image.
+
+**After release**, a vendor can change its API while every import still
+succeeds. A pytest test using a recorded response will keep seeing the old
+data. If you need to detect that change, [schedule a private run](ci.md)
+against a trusted release with a test account and require the temperature
+sensor to report a value. Keep credentials out of pull request jobs.
+Look for `PASS` on that flow. `PLATFORM_OK` covers imports only.
 
 ## Alternative installations
 
 Use `uvx` for a single run or `uv tool install` for a persistent command as
-shown in the [quick start](../README.md#test-your-hacs-integration).
+shown in the [quick start](https://github.com/andrewtryder/ha-smoketest/blob/main/README.md#test-your-hacs-integration).
 Existing pipx users can run `pipx install git+https://github.com/andrewtryder/ha-smoketest.git@v0.5.0`.
 With pip, activate a dedicated virtual environment in a runner checkout and
 run `python -m pip install -e .`.
@@ -19,7 +44,7 @@ Home Assistant installs each integration's own requirements inside the test cont
 
 ## Local checkout
 
-Install [the CLI](../README.md#test-your-hacs-integration) once. From the
+Install [the CLI](https://github.com/andrewtryder/ha-smoketest/blob/main/README.md#test-your-hacs-integration) once. From the
 directory containing `custom_components/`, run
 
 ```sh
@@ -59,7 +84,11 @@ reporting. Use a fresh output directory in CI to avoid reading an old result.
 
 ## GitHub Actions
 
-Add the following to `.github/workflows/smoke.yml` in your integration.
+With v0.6.0 or a development checkout, [generate a stable and beta workflow](github-actions.md)
+with `ha-smoketest init --github-actions`. The v0.6.0 action also adds
+a job summary with a reproduction command and fixed troubleshooting hints.
+
+Prefer a single target on v0.5.0? Add the following to `.github/workflows/smoke.yml` in your integration.
 Use a disposable GitHub-hosted Linux runner with Docker and Python 3.11+.
 The action installs the runner from its own lockfile in a temporary
 environment. It tests the checked-out code on every pull request and needs no
@@ -84,7 +113,7 @@ jobs:
 
 The optional inputs are `path` (default `.`), `domain` (auto-detected) and
 `ha` (default `stable`). Use a job matrix with `fail-fast: false` and
-`ha: [stable, beta]`, then set the action's `with.ha` to `${{ matrix.ha }}`
+`ha: [stable, beta]`, then set the action's `with.ha` to the matrix variable
 to compare both. Use `steps.smoke.outputs.summary` for the JSON report and
 `steps.smoke.outputs.junit` for JUnit XML. Collect available reports in a
 subsequent step on the same runner with `if: always()` to include failures.

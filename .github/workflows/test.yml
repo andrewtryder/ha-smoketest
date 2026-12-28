@@ -45,6 +45,8 @@ jobs:
         run: |
           mkdir -p "$RUNNER_TEMP/demo/custom_components"
           cp -R tests/fixtures/smoke_demo "$RUNNER_TEMP/demo/custom_components/"
+          uv run --locked ha-smoketest init --github-actions --output "$RUNNER_TEMP/demo" --action-ref "$GITHUB_SHA"
+          grep -F "andrewtryder/ha-smoketest@$GITHUB_SHA" "$RUNNER_TEMP/demo/.github/workflows/ha-smoketest.yml"
       - name: Test the reusable action against the checkout
         uses: ./
         id: smoke
@@ -63,6 +65,12 @@ jobs:
           assert suite.find("testcase").get("name") == "smoke_demo"
           PYTHON
           jq -e '.results[0] | .status == "PLATFORM_OK" and .diagnostics.modules == ["config_flow","sensor"]' "$REPORT"
+      - name: Verify the beta target independently
+        uses: ./
+        with:
+          path: ${{ runner.temp }}/demo
+          domain: smoke_demo
+          ha: beta
       - name: Test the packaged runner with Docker Compose
         run: bash scripts/test-compose.sh
       - name: Run the two public examples on manual dispatch
@@ -89,3 +97,18 @@ jobs:
           tags: ha-smoketest:arm64-test
       - name: Validate the bundled plan without a host socket
         run: docker run --rm --platform linux/arm64 ha-smoketest:arm64-test validate
+
+  docs:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - name: Build the GitHub Pages guides without deploying
+        uses: actions/jekyll-build-pages@44a6e6beabd48582f863aeeb6cb2151cc1716697 # v1
+        with:
+          source: ./docs
+          destination: ./_site
+      - name: Verify the guide index, links and branding
+        run: python3 scripts/check-pages.py

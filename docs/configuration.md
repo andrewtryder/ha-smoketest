@@ -1,10 +1,10 @@
 # Configuration and credentials
 
-Run commands from your ha-smoketest checkout after [installation](../README.md#quick-start).
+Run commands from your ha-smoketest checkout after [installation](https://github.com/andrewtryder/ha-smoketest/blob/main/README.md#quick-start).
 
 ## Use existing local checkouts and .env files
 
-Use one directory for your checkouts. The [collection](../examples/collection.yaml)
+Use one directory for your checkouts. The [collection](https://github.com/andrewtryder/ha-smoketest/blob/main/examples/collection.yaml)
 sets `runner.env_root: ~/code`. For `owner/example`, this looks up
 `~/code/example/.env` only when the entry needs a variable. It never searches
 unlisted repositories or combines the files. Review your config before using it.
@@ -119,7 +119,7 @@ integrations:
   on an install-only entry to have HA install its manifest requirements
   before import. Only enable this for trusted integrations and dependencies.
 - The default startup and per-integration timeouts are 180 seconds each.
-  See [the starter config](../smoketest.example.yaml) for the settings.
+  See [the starter config](https://github.com/andrewtryder/ha-smoketest/blob/main/smoketest.example.yaml) for the settings.
 
 ## Platform checks
 
@@ -145,7 +145,7 @@ to opt out. Both modes execute third-party code inside HA's container.
 They never submit a form or invoke setup. Imports themselves can have side
 effects. Use reviewed releases and keep sensitive flows in separate runs.
 
-[The larger example](../examples/collection.yaml) covers ten repositories.
+[The larger example](https://github.com/andrewtryder/ha-smoketest/blob/main/examples/collection.yaml) covers ten repositories.
 Eight are disabled by default. Review account behavior before enabling them.
 Use separate test accounts where possible. Never poll an EcoWater account
 alongside an existing instance. VoIP.ms must have automatic webhook management

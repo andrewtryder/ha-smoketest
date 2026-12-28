@@ -1,4 +1,4 @@
-"""Create a standalone, credential-free project from GitHub releases or explicit domains."""
+"""Add GitHub Actions to a checkout or create a standalone monitoring project."""
 
 import argparse
 from importlib import metadata, resources
@@ -6,11 +6,12 @@ from pathlib import Path
 import re
 import shutil
 import sys
+import tempfile
 
 import yaml
 
-from .config import Invalid, load
-from .discovery import discover_entry
+from .config import REPO, Invalid, load, matches
+from .discovery import checkout, discover_entry
 
 
 def release_tag():
@@ -67,14 +68,64 @@ def create(output, entries):
         raise
 
 
+def github_actions(root, domain, repo, ref):
+    """Generate a single offline workflow without modifying existing user files."""
+    if repo is not None and not matches(REPO, repo):
+        raise Invalid("--repo expects OWNER/REPO")
+    if ref is not None and not re.fullmatch(r"[a-f0-9]{40}", ref):
+        raise Invalid("--action-ref expects a full lowercase Git commit SHA")
+    if root.is_symlink():
+        raise Invalid("choose a checkout directory without a symlink")
+    with tempfile.TemporaryDirectory() as tmp:
+        domain = checkout(root, Path(tmp), domain)
+
+    if not ref:
+        tag = release_tag()
+        ref = tag if tuple(map(int, tag[1:].split("."))) >= (0, 5, 0) else "v0.5.0"
+    template = resources.files("ha_smoketest").joinpath("templates/github-actions.yaml")
+    content = template.read_text(encoding="utf-8").replace("ACTION_REF", ref).replace("@DOMAIN@", domain)
+    folder = root
+    for name in (".github", "workflows"):
+        folder /= name
+        if folder.is_symlink():
+            raise Invalid("refusing to write through a symlink in .github/workflows")
+        folder.mkdir(exist_ok=True)
+    workflow = folder / "ha-smoketest.yml"
+    try:
+        with workflow.open("x", encoding="utf-8") as out:
+            out.write(content)
+    except FileExistsError as exc:
+        raise Invalid(".github/workflows/ha-smoketest.yml already exists. Review it before replacing it.") from exc
+    print(f"Created {workflow} for {domain} using {ref} (stable and beta).")
+    if ref == "v0.5.0":
+        print("This release predates job summaries. Use --action-ref with a reviewed commit to preview them.")
+    url = f"https://github.com/{repo or 'OWNER/REPO'}/actions/workflows/{workflow.name}"
+    print("Optional README badge" + ("" if repo else " (replace OWNER/REPO)") + "\n"
+          f"[![HA compatibility]({url}/badge.svg?event=push)]({url})")
+
+
 def main(argv):
     parser = argparse.ArgumentParser(prog="ha-smoketest init", description=__doc__)
-    parser.add_argument("entries", nargs="+", metavar="OWNER/REPO[=DOMAIN][@TAG]",
+    parser.add_argument("entries", nargs="*", metavar="OWNER/REPO[=DOMAIN][@TAG]",
                         help="omit =DOMAIN to discover it online, supply it to stay offline")
-    parser.add_argument("--output", type=Path, default=Path("ha-checks"), help="new directory (default ha-checks)")
+    parser.add_argument("--output", type=Path, help="new project (default ha-checks) or existing Actions checkout (default .)")
+    parser.add_argument("--github-actions", action="store_true", help="add stable and beta checks to an integration checkout")
+    parser.add_argument("--repo", metavar="OWNER/REPO", help="GitHub Actions badge destination")
+    parser.add_argument("--domain", help="GitHub Actions component for a multi-integration checkout")
+    parser.add_argument("--action-ref", metavar="SHA", help="pin the action to a reviewed commit instead of the installed release")
     args = parser.parse_args(argv)
     try:
-        create(args.output, args.entries)
+        if args.github_actions:
+            if args.entries:
+                raise Invalid("use --output for the checkout path and --repo for the badge")
+            github_actions(args.output or Path.cwd(), args.domain, args.repo, args.action_ref)
+            return 0
+        if any(value is not None for value in (args.repo, args.domain, args.action_ref)):
+            raise Invalid("--repo, --domain and --action-ref require --github-actions")
+        if not args.entries:
+            raise Invalid("supply at least one repository or use --github-actions")
+        output = args.output or Path("ha-checks")
+        create(output, args.entries)
     except Invalid as exc:
         print(f"Invalid project: {exc}", file=sys.stderr)
         return 2
@@ -84,5 +135,5 @@ def main(argv):
     except OSError:
         print("Cannot create project. Check the parent directory and permissions.", file=sys.stderr)
         return 2
-    print(f"Created {args.output}. Platform checks configured: {len(args.entries)}. See README.md inside.")
+    print(f"Created {output}. Platform checks configured: {len(args.entries)}. See README.md inside.")
     return 0
