@@ -51,6 +51,7 @@ jobs:
         uses: ./
         id: smoke
         with:
+          html: "true"
           path: ${{ runner.temp }}/demo
       - name: Verify discovered platform coverage
         env:
@@ -72,12 +73,21 @@ jobs:
           path: ${{ runner.temp }}/demo
           domain: smoke_demo
           matrix: stable,beta
+          html: "true"
       - name: Check both matrix rows and pinned digests
         env:
           REPORT: ${{ steps.matrix-check.outputs.summary }}
+          HTML: ${{ steps.matrix-check.outputs.html }}
         run: |
+          grep -F 'Compatibility matrix' "$HTML"
+          grep -F 'smoke_demo' "$HTML"
           jq -e '.status == "PASS" and [.targets[].target] == ["stable", "beta"] and
             all(.targets[]; .digest | test("^sha256:[a-f0-9]{64}$"))' "$REPORT"
+      - name: Check standalone reports offline in mobile and desktop layouts
+        env:
+          SINGLE: ${{ steps.smoke.outputs.html }}
+          MATRIX: ${{ steps.matrix-check.outputs.html }}
+        run: uv run --no-project --with playwright==1.55.0 python scripts/check-report-layout.py "$SINGLE" "$MATRIX"
       - name: Test the packaged runner with Docker Compose
         run: bash scripts/test-compose.sh
       - name: Run the two public examples on manual dispatch

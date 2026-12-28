@@ -37,7 +37,10 @@ integrations:
                 patch.object(runtime, "download", return_value=data.getvalue()),
                 patch.object(runtime, "docker", wraps=runtime.docker) as docker,
             ):
-                result = cli.main(["run", "--config", str(path), "--track-entities"])
+                result = cli.main(["run", "--config", str(path), "--track-entities", "--html"])
+            html = (path.parent / "smoketest-results/report.html").read_text()
+            self.assertIn("1 healthy", html)
+            self.assertNotIn("entity_health", html)
             summary = json.loads((path.parent / "smoketest-results/summary.json").read_text())
             self.assertEqual(result, 0, summary)
             self.assertEqual(summary["results"][0]["entities"]["healthy"], 1)
@@ -118,3 +121,20 @@ integrations:
             self.assertEqual(result, 0, summary)
             self.assertEqual(summary["results"][0]["release"], "local")
             self.assertEqual(summary["results"][0]["entities"]["healthy"], 1)
+
+    def test_broken_dependency_reports_guidance(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            component = root / "custom_components/weather_demo"
+            component.mkdir(parents=True)
+            (component / "manifest.json").write_text(json.dumps({
+                "domain": "weather_demo", "name": "Weather demo", "version": "1.0.0",
+                "requirements": [],
+            }))
+            (component / "__init__.py").touch()
+            (component / "sensor.py").write_text("import missing_smoketest_fixture_dependency")
+            code = cli.main(["check", str(root), "--html", "--results-dir", str(root / "out")])
+            self.assertEqual(code, 1)
+            self.assertIn("Check imports", (root / "out/report.html").read_text())
+            row, = json.loads((root / "out/summary.json").read_text())["results"]
+            self.assertEqual(row["failure_category"], "import_failure")

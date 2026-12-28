@@ -10,7 +10,7 @@ import argparse
 from pathlib import Path
 from urllib.error import HTTPError
 
-from . import junit, regression, reporting, runtime
+from . import html_report, junit, regression, reporting, runtime
 from .config import TAG, Invalid, Missing, environment, load, matches, variables
 from .homeassistant import Failure, HomeAssistant
 
@@ -193,15 +193,20 @@ def save(report, folder):
 
 
 def run(cfg, base, *, prometheus_file=None, env_override=None, partial=False,
-        isolate=False, propagate_interrupt=False, write_junit=False, clean_on_success=False,
+        isolate=False, propagate_interrupt=False, write_junit=False, write_html=False, clean_on_success=False,
         baseline=None, fail_on_regression=False, track_entities=False, on_report=None):
     target = cfg["homeassistant"]["version"]
     results_dir = base / cfg["runner"]["results_dir"]
     prom_path = prometheus_file or cfg["runner"].get("prometheus_file")
     previous = None
+    if write_html and prom_path and Path(prom_path).resolve() == (results_dir / "report.html").resolve():
+        print("Choose a different Prometheus path from report.html.", file=sys.stderr)
+        return 2
     if baseline is not None:
         try:
             outputs = [results_dir / "summary.json", results_dir / "junit.xml"]
+            if write_html:
+                outputs.append(results_dir / "report.html")
             if prom_path:
                 outputs.append(Path(prom_path))
             if partial or any(baseline.resolve() == p.resolve() for p in outputs):
@@ -296,6 +301,12 @@ def run(cfg, base, *, prometheus_file=None, env_override=None, partial=False,
         row["status"] in reporting.PASSED.values() for row in report["results"]
     )
     output_error = False
+    if write_html:
+        try:
+            html_report.write(report, results_dir)
+        except html_report.ERRORS:
+            print("Unable to write report.html. Check results directory permissions.", file=sys.stderr)
+            output_error = True
     if write_junit:
         try:
             junit.write(report, cfg["homeassistant"]["version"], results_dir)
@@ -350,6 +361,7 @@ def check_env(cfg):
 def report_options(parser):
     parser.add_argument("--baseline", type=Path, help="compare against a trusted baseline for this HA target")
     parser.add_argument("--fail-on-regression", action="store_true", help="exit 1 on regression signals")
+    parser.add_argument("--html", action="store_true", help="write a standalone report.html")
     parser.add_argument("--junit", action="store_true", help="write junit.xml in each results directory")
     parser.add_argument("--clean-on-success", action="store_true",
                         help="omit new summary.json when every check passes, retaining explicit exports")
@@ -362,6 +374,8 @@ def main(argv=None):
     if argv and argv[0] == "discover":
         from . import onboarding
         return onboarding.main(argv[1:])
+    if argv and argv[0] == "report":
+        return html_report.main(argv[1:])
     if argv and argv[0] == "doctor":
         from . import doctor
         return doctor.main(argv[1:])
@@ -374,8 +388,19 @@ def main(argv=None):
     if argv and argv[0] == "export":
         from . import export
         return export.main(argv[1:])
-    parser = argparse.ArgumentParser(prog="ha-smoketest", description=__doc__)
-    parser.add_argument("command", choices=("baseline", "compare", "discover", "doctor", "check", "init", "validate", "check-env", "run", "export"),
+    parser = argparse.ArgumentParser(
+        prog="ha-smoketest", description="Test custom integrations in disposable Home Assistant containers.",
+        formatter_class=argparse.RawDescriptionHelpFormatter,
+        epilog="""Start in a trusted integration checkout
+  ha-smoketest doctor --checkout .
+  ha-smoketest check --dry-run
+  ha-smoketest check --html
+  ha-smoketest check --matrix --html
+
+Render an existing result without Docker
+  ha-smoketest report smoketest-results/summary.json""",
+    )
+    parser.add_argument("command", choices=("baseline", "compare", "report", "discover", "doctor", "check", "init", "validate", "check-env", "run", "export"),
                         help="Start with check in an integration checkout or init for GitHub Actions or a monitoring project")
     report_options(parser)
     parser.add_argument("--track-entities", action="store_true",
@@ -411,10 +436,10 @@ def main(argv=None):
         parser.error("--fail-on-regression requires --baseline")
     if (args.track_entities or args.baseline) and args.command != "run":
         parser.error("--track-entities and --baseline require run")
-    if args.command in ("baseline", "compare", "discover", "doctor", "check", "init", "export"):
+    if args.command in ("baseline", "compare", "report", "discover", "doctor", "check", "init", "export"):
         parser.error(f"put {args.command} first, followed by its options")
-    if (args.junit or args.clean_on_success) and args.command != "run":
-        parser.error("--junit and --clean-on-success are only for run or check")
+    if (args.html or args.junit or args.clean_on_success) and args.command != "run":
+        parser.error("--html, --junit and --clean-on-success are only for run or check")
     if (args.isolate or args.ha is not None) and args.command != "run":
         parser.error("--isolate and --ha are only for run")
     if args.ha is not None and not matches(TAG, args.ha):
@@ -458,6 +483,7 @@ def main(argv=None):
             partial=bool(args.only),
             isolate=args.isolate,
             write_junit=args.junit,
+            write_html=args.html,
             clean_on_success=args.clean_on_success,
             baseline=args.baseline, fail_on_regression=args.fail_on_regression,
             track_entities=args.track_entities,

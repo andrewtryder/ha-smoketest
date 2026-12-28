@@ -9,6 +9,44 @@ sanitized diagnostics and atomically replaces `smoketest-results/summary.json`
 relative to the config directory. It omits raw logs, credentials, tokens,
 authentication responses, state values, and attributes.
 
+## Standalone HTML reports
+
+With v0.9.0, add `--html` to `check` or `run` to create `report.html`.
+Open the file directly, even offline. It respects the browser's light or
+dark setting. No scripts, telemetry, remote fonts or external assets are
+required.
+
+| Invocation | Output |
+| --- | --- |
+| `ha-smoketest check --html` | Single integration result in `smoketest-results/report.html` |
+| `ha-smoketest check --matrix --html` | One comparison with details for each distinct image |
+| `ha-smoketest check --ha stable --ha beta --html` | Independent reports under `stable/` and `beta/` |
+| `ha-smoketest run --config checks.yaml --html` | Configured checks and entity counts in the plan's results directory |
+
+A configured run can perform vendor logins. To review saved data without
+starting any checks, render a schema 1.1 summary or version 1 matrix instead.
+
+```sh
+ha-smoketest report smoketest-results/summary.json
+ha-smoketest report smoketest-results/matrix.json --results-dir review
+```
+
+The converter accepts a single JSON file up to 8 MiB and writes
+`report.html` beside it by default. It replaces an existing report there.
+An offline matrix shows the comparison only. Render individual target
+summaries separately for details. The converter never follows target paths.
+
+The headline reflects the original exit status. Check individual rows for
+skips and review any [baseline changes](regressions.md). Expected unknowns
+remain in the raw entity counts. HTML shows domains, releases, versions,
+durations, counts and fixed troubleshooting hints. It omits device and entity
+identifiers, state values, raw diagnostics, credentials and logs. Review
+integration names and versions before sharing.
+
+Use `--junit` alongside `--html` for CI. A successful single check with
+`--clean-on-success` retains explicit HTML output. A dry run creates
+no reports. For upload instructions see [GitHub Actions](github-actions.md#download-an-html-report).
+
 ## Diagnostics examples
 
 Passing integrations print one line with healthy/total entity counts. Failures

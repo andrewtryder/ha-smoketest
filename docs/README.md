@@ -7,6 +7,8 @@ Start with the [quick start](developers.md#install-the-cli) and choose a guide.
 
 | I want to… | Start here |
 | --- | --- |
+| Review a saved run without Docker | [Standalone HTML reports](results.md#standalone-html-reports) |
+| Fix a first check | [Troubleshooting](troubleshooting.md) |
 | Check stable and beta on every PR | [GitHub Actions and README badge](github-actions.md) |
 | Compare with a known good run | [Regression checks](regressions.md) |
 | Check a HACS checkout | [Developer quick start](developers.md) |

@@ -6,7 +6,7 @@ import re
 import subprocess
 import sys
 
-from . import cli, reporting, runtime
+from . import cli, html_report, reporting, runtime
 
 DEFAULTS = ["stable", "beta", "previous"]
 STATUS = ("PASS", "FAIL", "ERROR")
@@ -46,6 +46,7 @@ def pull(tag):
 def run(args, plan, targets):
     rows = []
     seen = {}
+    runs = {}
     for target in targets:
         row = dict(target=target, tag=None, digest=None, reused_from=None,
                    homeassistant_version=None, status="ERROR", exit_code=2)
@@ -69,10 +70,15 @@ def run(args, plan, targets):
         print(f"Home Assistant {target} ({row['tag']}) → {folder}", flush=True)
         settings = dict(plan["homeassistant"], version=target, _digest=digest)
         runner = dict(plan["runner"], results_dir=str(folder))
+
+        def collect(report):
+            row["homeassistant_version"] = reporting.safe_code(report["homeassistant_version"])
+            if args.html:
+                runs[target] = report
+
         code = cli.run(dict(plan, homeassistant=settings, runner=runner), Path.cwd(),
                        propagate_interrupt=True, write_junit=args.junit,
-                       on_report=lambda report: row.update(
-                           homeassistant_version=reporting.safe_code(report["homeassistant_version"])))
+                       on_report=collect)
         row.update(status=STATUS[code], exit_code=code)
         seen[digest] = row
 
@@ -84,6 +90,12 @@ def run(args, plan, targets):
     except OSError:
         print("Cannot write matrix.json. Check results directory permissions.", file=sys.stderr)
         return 2
+    if args.html:
+        try:
+            html_report.write(report, args.results_dir, runs)
+        except html_report.ERRORS:
+            print("Cannot write report.html. Check results directory permissions.", file=sys.stderr)
+            return 2
     return code
 
 

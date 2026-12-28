@@ -127,3 +127,14 @@ class MatrixTests(unittest.TestCase):
         self.assertEqual(action["with"], {"matrix": "stable,beta,previous", "domain": "smoke_demo"})
         self.download.assert_not_called()
         self.docker.assert_not_called()
+
+    def test_html_compares_all_targets_but_counts_each_execution_once(self):
+        self.assertEqual(cli.main(["check", "--matrix", "--html"]), 0)
+        report = (self.path.parent / "report.html").read_text()
+        self.assertIn("Reused from", report)
+        self.assertIn("beta", report)
+        self.assertEqual(report.count("smoke_demo"), 2)
+        self.assertEqual(self.probe.call_count, 2)
+        self.assertFalse((self.path.parent / "beta").exists())
+        self.assertEqual(cli.main(["check", "--matrix", "--ha", "report.html", "--html"]), 2)
+        self.assertEqual((self.path.parent / "report.html").read_text(), report)

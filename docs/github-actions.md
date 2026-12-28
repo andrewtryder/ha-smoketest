@@ -87,3 +87,62 @@ share duplicate detection. The job summary shows the comparison and the
 `summary` output points to [matrix.json](developers.md#compatibility-matrix).
 The single-file `junit` output is unset. Collect the per-target XML files
 under the directory containing the matrix report.
+
+## Download an HTML report
+
+With v0.9.0, request `html: "true"`. The action exposes `outputs.html`
+as an absolute path on the runner. The same input works for a single HA
+tag or a comma-separated matrix. Save only the HTML artifact, including
+when a check fails.
+
+This example assumes v0.9.0 has been released. For preview testing,
+replace `v0.9.0` with a reviewed commit from the report branch.
+
+```yaml
+name: Integration report
+on: [pull_request, workflow_dispatch]
+permissions:
+  contents: read
+jobs:
+  check:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          persist-credentials: false
+      - uses: andrewtryder/ha-smoketest@v0.9.0
+        id: smoke
+        with:
+          matrix: stable,beta
+          html: "true"
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
+        if: always() && steps.smoke.outputs.html != ''
+        with:
+          name: compatibility-report
+          path: ${{ steps.smoke.outputs.html }}
+          if-no-files-found: warn
+          retention-days: 7
+```
+
+For a checkout containing several components, add `domain: your_domain`
+under the action's `with`. A discovery failure can occur before a report
+exists. Inspect the job summary and [troubleshooting guide](troubleshooting.md)
+if the artifact is missing. Do not give pull request jobs vendor credentials.
+
+### Render an existing summary in a later step
+
+If a single-target step already produced JSON, render it without starting
+Docker again. Use an installed v0.9.0 CLI and point to the earlier
+step's summary. A separate output folder preserves the original report.
+
+```yaml
+- name: Render saved results
+  if: always() && steps.smoke.outputs.summary != ''
+  env:
+    SUMMARY: ${{ steps.smoke.outputs.summary }}
+  run: |
+    if test -f "$SUMMARY"; then
+      ha-smoketest report "$SUMMARY" --results-dir "$RUNNER_TEMP/rendered"
+    fi
+```

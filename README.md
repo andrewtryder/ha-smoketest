@@ -13,18 +13,30 @@ removes the container. Your home instance stays untouched.
 
 ## Quick start
 
-Install [uv](https://docs.astral.sh/uv/getting-started/installation/) and start Docker.
-Run these commands in a trusted checkout containing `custom_components/`.
+Start in a trusted integration repository containing
+`custom_components/<domain>/manifest.json`. Install
+[uv](https://docs.astral.sh/uv/getting-started/installation/) and start Docker.
+The current stable release supports a local dry run and a platform check.
 
 ```sh
 uv tool install git+https://github.com/andrewtryder/ha-smoketest.git@v0.7.0
+ha-smoketest check --dry-run
 ha-smoketest check
 ```
 
-Once v0.8.0 is published on PyPI, use `uvx ha-smoketest check` for a
-one-off check. Add `--matrix` to compare stable, beta and the previous
-Home Assistant release month in a single run.
-[Matrix guide](https://andrewtryder.github.io/ha-smoketest/developers.html#compatibility-matrix)
+**Preview v0.9.0** from this branch with
+[the development install](https://andrewtryder.github.io/ha-smoketest/developers.html#install-the-cli).
+Check prerequisites and compare Home Assistant versions with one report.
+
+```sh
+ha-smoketest doctor --checkout .
+ha-smoketest check --matrix --html
+```
+
+Open `smoketest-results/report.html` in your browser. Already have
+`summary.json`? Run `ha-smoketest report smoketest-results/summary.json`
+to view it offline without starting a container.
+[First-check troubleshooting](https://andrewtryder.github.io/ha-smoketest/troubleshooting.html)
 
 **`PLATFORM_OK`** means the dependencies installed and the detected modules
 imported. No vendor login is required. [Read the results](https://andrewtryder.github.io/ha-smoketest/results.html)

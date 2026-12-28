@@ -2,7 +2,7 @@
 
 Use a trusted checkout with a standard HACS layout. The runner checks the
 working tree, including uncommitted changes. It never needs your home
-Home Assistant URL or token. Versioned examples use v0.6.0.
+Home Assistant URL or token. The preview steps below require the report branch or v0.9.0.
 
 ## How the checks work together
 
@@ -31,22 +31,28 @@ Look for `PASS` on that flow. `PLATFORM_OK` covers imports only.
 
 ## Install the CLI
 
-For repeated checks, [install uv](https://docs.astral.sh/uv/getting-started/installation/),
-start Docker and install the CLI once.
+Use Python 3.11 or newer and [uv](https://docs.astral.sh/uv/getting-started/installation/).
+The published v0.7.0 Git tag supports basic platform checks. For the v0.9.0
+preview, install from a local checkout of the feature branch in a separate
+virtual environment. Replace both paths with your own.
 
 ```sh
-uv tool install git+https://github.com/andrewtryder/ha-smoketest.git@v0.6.0
+uv venv ~/.venvs/ha-smoketest-preview
+uv pip install --python ~/.venvs/ha-smoketest-preview/bin/python /path/to/ha-smoketest
+source ~/.venvs/ha-smoketest-preview/bin/activate
+cd /path/to/my-integration
+ha-smoketest doctor --checkout .
+ha-smoketest check --dry-run
+ha-smoketest check --html
 ```
 
-For a single run, open your integration checkout and use `uvx`.
+Open `smoketest-results/report.html` and look for `PLATFORM_OK` beside
+your domain. If discovery lists more than one integration, append
+`--domain my_domain` to each command. See [troubleshooting](troubleshooting.md)
+for the most common setup failures.
 
-```sh
-uvx --from git+https://github.com/andrewtryder/ha-smoketest.git@v0.6.0 ha-smoketest check
-```
-
-Existing pipx users can run `pipx install git+https://github.com/andrewtryder/ha-smoketest.git@v0.6.0`.
-With pip, activate a dedicated virtual environment in a runner checkout and
-run `python -m pip install -e .`.
+Once v0.9.0 is available on PyPI, use `uvx ha-smoketest check --html`
+for a single check or `uv tool install ha-smoketest` for repeated use.
 
 ## Run from a source checkout
 
@@ -145,8 +151,8 @@ exit code wins (0 pass, 1 failure, 2 error). For baselines or
 
 ## GitHub Actions
 
-With v0.6.0 or a development checkout, [generate a stable and beta workflow](github-actions.md)
-with `ha-smoketest init --github-actions`. The v0.6.0 action also adds
+With v0.6.0 or later, [generate a stable and beta workflow](github-actions.md)
+with `ha-smoketest init --github-actions`. The action also adds
 a job summary with a reproduction command and fixed troubleshooting hints.
 
 Prefer a single target? Add the following to `.github/workflows/smoke.yml` in your integration.
@@ -168,7 +174,7 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
         with:
           persist-credentials: false
-      - uses: andrewtryder/ha-smoketest@v0.6.0
+      - uses: andrewtryder/ha-smoketest@v0.7.0
         id: smoke
 ```
 
@@ -192,7 +198,7 @@ docker run --rm --init --stop-timeout 45 \
   -v /var/run/docker.sock:/var/run/docker.sock \
   -v "$PWD/custom_components:/work/custom_components:ro" \
   -v "$PWD/smoketest-results:/results" \
-  ghcr.io/andrewtryder/ha-smoketest:v0.6.0 check
+  ghcr.io/andrewtryder/ha-smoketest:v0.7.0 check
 ```
 
 ## Go beyond imports
