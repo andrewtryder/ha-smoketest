@@ -1,5 +1,12 @@
 # Changelog
 
+## [0.6.0](https://github.com/andrewtryder/ha-smoketest/compare/v0.5.0...v0.6.0) (2026-12-28)
+
+
+### Features
+
+* generate HACS compatibility workflows and GitHub job summaries ([#15](https://github.com/andrewtryder/ha-smoketest/issues/15)) ([8eac222](https://github.com/andrewtryder/ha-smoketest/commit/8eac222960699f6d6cbb2fece54a1790f662fb05))
+
 ## [0.5.0](https://github.com/andrewtryder/ha-smoketest/compare/v0.4.0...v0.5.0) (2026-12-28)
 
 
