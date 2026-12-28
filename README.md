@@ -21,11 +21,9 @@ build notifications in your CI service or [connect your monitoring](docs/monitor
 
 From the directory containing `custom_components/`, run one command with
 [uv](https://docs.astral.sh/uv/getting-started/installation/) and Docker.
-The pinned examples use v0.4.0. Use the [source checkout](#python-cli)
-for the new local wizard, doctor and JUnit options.
 
 ```sh
-uvx --from git+https://github.com/andrewtryder/ha-smoketest.git@v0.4.0 ha-smoketest check
+uvx --from git+https://github.com/andrewtryder/ha-smoketest.git@v0.5.0 ha-smoketest check
 ```
 
 The runner finds `custom_components/<domain>/manifest.json`, installs its
@@ -38,7 +36,7 @@ For repeated use, install the CLI once. The remaining examples assume
 `ha-smoketest` is on your PATH.
 
 ```sh
-uv tool install git+https://github.com/andrewtryder/ha-smoketest.git@v0.4.0
+uv tool install git+https://github.com/andrewtryder/ha-smoketest.git@v0.5.0
 ha-smoketest check --ha stable --ha beta
 ha-smoketest check --github andrewtryder/ha-eversource
 ```
@@ -82,7 +80,7 @@ to create `ha-checks/`. This command needs no Docker socket mount.
 
 ```sh
 docker run --rm --user "$(id -u):$(id -g)" -v "$PWD:/out" \
-  ghcr.io/andrewtryder/ha-smoketest:v0.4.0 init --output /out/ha-checks \
+  ghcr.io/andrewtryder/ha-smoketest:v0.5.0 init --output /out/ha-checks \
   andrewtryder/ha-eversource andrewtryder/ha-ebay
 ```
 
