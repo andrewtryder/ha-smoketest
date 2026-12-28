@@ -8,6 +8,7 @@ Start with the [quick start](developers.md#install-the-cli) and choose a guide.
 | I want to… | Start here |
 | --- | --- |
 | Check stable and beta on every PR | [GitHub Actions and README badge](github-actions.md) |
+| Compare with a known good run | [Regression checks](regressions.md) |
 | Check a HACS checkout | [Developer quick start](developers.md) |
 | Discover local checkouts and check Docker | [Local setup wizard and doctor](local.md) |
 | Create my own CircleCI or Compose project | [Standalone setup](standalone.md) |

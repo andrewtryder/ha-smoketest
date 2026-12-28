@@ -12,6 +12,8 @@ from . import cli, config, discovery
 
 def check(args, snapshot):
     versions = args.ha or ["stable"]
+    if args.baseline and len(versions) != 1:
+        raise config.Invalid("use a separate baseline and invocation for each HA target")
     if not all(config.matches(config.TAG, tag) for tag in versions):
         raise config.Invalid("invalid Home Assistant image tag")
     if len({v.casefold() for v in versions}) != len(versions):
@@ -46,7 +48,8 @@ def check(args, snapshot):
         plan["runner"]["results_dir"] = str(folder)
         print(f"Home Assistant {tag} → {folder}", flush=True)
         codes[tag] = cli.run(plan, Path.cwd(), propagate_interrupt=True,
-                             write_junit=args.junit, clean_on_success=args.clean_on_success)
+                             write_junit=args.junit, clean_on_success=args.clean_on_success,
+                             baseline=args.baseline, fail_on_regression=args.fail_on_regression)
     if len(codes) > 1:
         print("Compatibility  " + "  ".join(
             f"{tag} {('PASS', 'FAIL', 'ERROR')[code]}" for tag, code in codes.items()
@@ -70,7 +73,9 @@ def main(argv):
     parser.add_argument("--results-dir", type=Path, default=Path(default))
     cli.report_options(parser)
     args = parser.parse_args(argv)
-    if args.dry_run and (args.junit or args.clean_on_success):
+    if args.fail_on_regression and not args.baseline:
+        parser.error("--fail-on-regression requires --baseline")
+    if args.dry_run and (args.junit or args.clean_on_success or args.baseline):
         parser.error("--dry-run does not create reports")
     previous = signal.signal(signal.SIGTERM, cli.interrupt)
     try:

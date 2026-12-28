@@ -10,6 +10,12 @@ inputs:
   ha:
     description: Home Assistant image tag
     default: stable
+  baseline:
+    description: Optional path to a trusted baseline for this HA target
+    default: ""
+  fail-on-regression:
+    description: Fail when the baseline comparison reports changes
+    default: "false"
 outputs:
   junit:
     description: Absolute path to the JUnit XML report on the runner
@@ -30,6 +36,8 @@ runs:
         CHECK_PATH: ${{ inputs.path }}
         CHECK_DOMAIN: ${{ inputs.domain }}
         HA_VERSION: ${{ inputs.ha }}
+        BASELINE: ${{ inputs.baseline }}
+        STRICT: ${{ inputs.fail-on-regression }}
       run: |
         set -euo pipefail
         work=$(mktemp -d "$RUNNER_TEMP/ha-smoketest.XXXXXXXX")
@@ -40,6 +48,12 @@ runs:
         UV_PROJECT_ENVIRONMENT="$work/venv" uv sync --directory "$GITHUB_ACTION_PATH" \
           --locked --no-editable --no-config --python 3.13
         args=(--junit --ha "$HA_VERSION" --results-dir "$work/results")
+        if [[ -n "$BASELINE" ]]; then
+          args+=(--baseline "$BASELINE")
+        fi
+        if [[ "$STRICT" == true ]]; then
+          args+=(--fail-on-regression)
+        fi
         if [[ -n "$CHECK_DOMAIN" ]]; then
           args+=(--domain "$CHECK_DOMAIN")
         fi

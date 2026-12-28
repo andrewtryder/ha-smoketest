@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+from importlib import metadata
 import json
 import os
 import re
@@ -11,6 +12,8 @@ from dataclasses import dataclass, field
 from datetime import datetime, timezone
 from pathlib import Path
 from typing import Any
+
+from .entity_diagnostics import metrics as entity_metrics
 
 SCHEMA_VERSION = "1.1"
 RESULT_CODES = {"FAIL": 0, "PASS": 1, "SKIPPED": 2, "IMPORTED": 3, "NOT_RUN": 4, "PLATFORM_OK": 5}
@@ -91,6 +94,9 @@ class CheckResult:
     entities_unknown: int
     entities_unavailable: int
     required_entities: list[dict[str, Any]] = field(default_factory=list)
+    expected_unknown: int = 0
+    entity_diagnostics: dict[str, Any] | None = None
+    entity_health: dict[str, str] | None = None
 
 
 def safe_code(value: Any) -> str | None:
@@ -123,8 +129,13 @@ def detect_environment(override: str | None = None) -> str:
 
 def new_report(started_at: datetime, environment: str) -> dict[str, Any]:
     """Create an empty versioned run report."""
+    try:
+        runner_version = metadata.version("ha-smoketest")
+    except metadata.PackageNotFoundError:
+        runner_version = None
     return {
         "schema_version": SCHEMA_VERSION,
+        "runner_version": runner_version,
         "run_id": str(uuid.uuid4()),
         "started_at": iso_utc(started_at),
         "finished_at": None,
@@ -137,6 +148,16 @@ def new_report(started_at: datetime, environment: str) -> dict[str, Any]:
         "infrastructure_error": None,
         "results": [],
     }
+
+
+def versions(report):
+    """Only publish resolved, low-cardinality release numbers as labels."""
+    runner, ha = report.get("runner_version"), report.get("homeassistant_version")
+    if (isinstance(runner, str) and isinstance(ha, str)
+            and re.fullmatch(r"[0-9]{1,6}(?:\.[0-9]{1,6}){2}", runner)
+            and re.fullmatch(r"[0-9]{1,6}(?:\.[0-9]{1,6}){2}(?:b[0-9]{1,3}|\.dev[0-9]{1,8})?", ha)):
+        return runner, ha
+    return None
 
 
 def new_result_row(repo: str, domain: str, level: str = "flow") -> dict[str, Any]:
@@ -213,7 +234,11 @@ def format_result_block(row: dict[str, Any]) -> str:
     total = entities.get("total", 0)
 
     if status == "PASS":
-        return f"{header} ({healthy}/{total} healthy entities)"
+        message = f"{header} ({healthy}/{total} healthy entities)"
+        if entities.get("unknown") and (detail := row.get("entity_diagnostics")):
+            message += (f"\n  Unknown: {detail['optional']} optional, "
+                        f"{detail['uninitialized']} uninitialized, {detail['unexpected']} unexpected")
+        return message
     if status == "PLATFORM_OK":
         modules = ", ".join(row["diagnostics"]["modules"])
         return f"{header} ({modules}, setup not tested)"
@@ -465,6 +490,11 @@ def render_prometheus(
 
         diag = row.get("diagnostics") or {}
         if diag.get("entities_checked"):
+            for key, count in entity_metrics(row).items():
+                metric = "ha_smoketest_" + key
+                description = ("Configured entity health code." if key.startswith("state_")
+                               else "Count of entities by health classification.")
+                series.setdefault(metric, (description, []))[1].append(f"{metric}{{{labels}}} {count}")
             entities = row.get("entities") or {}
             series["ha_smoketest_entities_unknown"][1].append(
                 f"ha_smoketest_entities_unknown{{{labels}}} {int(entities.get('unknown', 0))}"
@@ -503,6 +533,12 @@ def render_prometheus(
         series["ha_smoketest_run_duration_seconds"][1].append(
             f'ha_smoketest_run_duration_seconds{{environment="{esc_env}"}} {_format_prom_value(float(report["duration_seconds"]))}'
         )
+
+    if pair := versions(report):
+        runner, ha = pair
+        series["ha_smoketest_build_info"] = ("Installed runner and resolved Home Assistant versions.", [
+            f'ha_smoketest_build_info{{environment="{esc_env}",runner_version="{runner}",ha_version="{ha}"}} 1'
+        ])
 
     blocks: list[str] = []
     for metric_name, (help_text, samples) in series.items():

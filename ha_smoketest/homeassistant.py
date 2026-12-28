@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import hashlib
 import json
 import re
 import secrets
@@ -14,6 +15,7 @@ from urllib.request import HTTPRedirectHandler, ProxyHandler, Request, build_ope
 from websockets.sync.client import connect
 
 from .config import environment, payload
+from .entity_diagnostics import classify as _classify_entity_state, describe
 from .reporting import CheckResult, Failure, safe_code
 
 __all__ = ["CheckResult", "Failure", "HomeAssistant"]
@@ -25,19 +27,6 @@ _FAILED_ENTRY_STATES = {"setup_error", "failed_unload", "migration_error"}
 class NoRedirect(HTTPRedirectHandler):
     def redirect_request(self, *args):
         return None
-
-
-def _classify_entity_state(raw_state: Any, *, present: bool) -> str:
-    """Map raw Home Assistant entity state to a sanitized readiness bucket."""
-    if not present:
-        return "missing"
-    if raw_state == "unavailable":
-        return "unavailable"
-    if raw_state == "unknown":
-        return "unknown"
-    if raw_state in ("", None):
-        return "empty"
-    return "healthy"
 
 
 def _build_readiness_reason(
@@ -336,6 +325,8 @@ class HomeAssistant:
         last_counts = (0, 0, 0, 0)  # total, healthy, unknown, unavailable
         last_required: list[dict[str, Any]] = []
         entities_checked = False
+        detail = None
+        tolerated = set()
 
         try:
             while True:
@@ -408,11 +399,24 @@ class HomeAssistant:
                         last_counts = (len(ids), healthy, unknown, unavailable)
                         last_required = required_results
                         entities_checked = True
+                        detail, tolerated = describe(ids, state_by_id, expected)
 
                         if healthy >= expected["min_entities"] and all(
                             item["passed"] for item in required_results
                         ):
+                            health = None
+                            if spec.get("_track_entities"):
+                                health = {}
+                                for eid in ids:
+                                    state = _classify_entity_state(state_by_id.get(eid), present=True)
+                                    if eid in tolerated:
+                                        state = "expected"
+                                    key = hashlib.sha256(eid.encode()).hexdigest()
+                                    health[key] = "unknown" if state == "empty" else state
                             return CheckResult(
+                                expected_unknown=len(tolerated),
+                                entity_diagnostics=detail,
+                                entity_health=health,
                                 config_entry_state="loaded",
                                 setup_duration_seconds=round(loaded_at - start, 3),
                                 entities_total=len(ids),
@@ -465,6 +469,8 @@ class HomeAssistant:
                     3,
                 ),
                 "entities_checked": entities_checked,
+                "entity_diagnostics": detail,
+                "expected_unknown": len(tolerated),
                 "entities_total": total,
                 "entities_healthy": healthy,
                 "entities_unknown": unknown,
