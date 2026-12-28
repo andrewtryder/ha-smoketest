@@ -15,7 +15,7 @@ build notifications in your CI service or [connect your monitoring](docs/monitor
 [![Validation on main](https://img.shields.io/github/actions/workflow/status/andrewtryder/ha-smoketest/test.yml?branch=main&style=flat-square&label=validation)](https://github.com/andrewtryder/ha-smoketest/actions/workflows/test.yml)
 [![License](https://img.shields.io/github/license/andrewtryder/ha-smoketest?style=flat-square)](LICENSE)
 
-[Documentation](https://github.com/andrewtryder/ha-smoketest/tree/main/docs) · [Examples](examples/) · [Releases](https://github.com/andrewtryder/ha-smoketest/releases)
+[Documentation](https://andrewtryder.github.io/ha-smoketest/) · [Examples](examples/) · [Releases](https://github.com/andrewtryder/ha-smoketest/releases)
 
 ## Test your HACS integration
 
@@ -23,7 +23,7 @@ From the directory containing `custom_components/`, run one command with
 [uv](https://docs.astral.sh/uv/getting-started/installation/) and Docker.
 
 ```sh
-uvx --from git+https://github.com/andrewtryder/ha-smoketest.git@v0.5.0 ha-smoketest check
+uvx --from git+https://github.com/andrewtryder/ha-smoketest.git@v0.6.0 ha-smoketest check
 ```
 
 The runner finds `custom_components/<domain>/manifest.json`, installs its
@@ -36,7 +36,7 @@ For repeated use, install the CLI once. The remaining examples assume
 `ha-smoketest` is on your PATH.
 
 ```sh
-uv tool install git+https://github.com/andrewtryder/ha-smoketest.git@v0.5.0
+uv tool install git+https://github.com/andrewtryder/ha-smoketest.git@v0.6.0
 ha-smoketest check --ha stable --ha beta
 ha-smoketest check --github andrewtryder/ha-eversource
 ```
@@ -62,7 +62,7 @@ changed. [See what each check catches](docs/developers.md#how-the-checks-work-to
 
 ## Check pull requests on stable and beta
 
-With the development checkout or v0.6.0+, run this in your HACS repository.
+Generate a workflow from the root of your HACS repository.
 
 ```sh
 ha-smoketest init --github-actions --repo OWNER/REPO
@@ -71,7 +71,7 @@ ha-smoketest init --github-actions --repo OWNER/REPO
 Commit the generated workflow and optionally copy the badge into your README.
 Each job reports the resolved HA version, imported modules and how to
 reproduce the result locally. No vendor login is required.
-[Setup and action pinning](docs/github-actions.md) · [Manual v0.5.0 setup](docs/developers.md#github-actions)
+[Setup and action pinning](docs/github-actions.md) · [Single-target workflow](docs/developers.md#github-actions)
 
 ## Test several local checkouts
 
@@ -108,7 +108,7 @@ to create `ha-checks/`. This command needs no Docker socket mount.
 
 ```sh
 docker run --rm --user "$(id -u):$(id -g)" -v "$PWD:/out" \
-  ghcr.io/andrewtryder/ha-smoketest:v0.5.0 init --output /out/ha-checks \
+  ghcr.io/andrewtryder/ha-smoketest:v0.6.0 init --output /out/ha-checks \
   andrewtryder/ha-eversource andrewtryder/ha-ebay
 ```
 

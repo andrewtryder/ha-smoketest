@@ -13,7 +13,7 @@ dependencies = ["python-dotenv>=1.0,<2", "PyYAML>=6.0.2,<7", "websockets>=15,<18
 
 [project.urls]
 Homepage = "https://github.com/andrewtryder/ha-smoketest"
-Documentation = "https://github.com/andrewtryder/ha-smoketest/tree/main/docs"
+Documentation = "https://andrewtryder.github.io/ha-smoketest/"
 Issues = "https://github.com/andrewtryder/ha-smoketest/issues"
 
 [project.scripts]
