@@ -3,7 +3,7 @@
 <img src="assets/icon.png" width="96" height="96" alt="ha-smoketest">
 
 Test Home Assistant custom integrations from a terminal, cron or CI.
-Start with the [quick start](https://github.com/andrewtryder/ha-smoketest/blob/main/README.md#quick-start) and choose a guide.
+Start with the [quick start](developers.md#install-the-cli) and choose a guide.
 
 | I want to… | Start here |
 | --- | --- |

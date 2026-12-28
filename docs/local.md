@@ -7,7 +7,7 @@ read paths on your laptop.
 
 ## Start without accounts
 
-From the ha-smoketest checkout, set up the [Python CLI](https://github.com/andrewtryder/ha-smoketest/blob/main/README.md#python-cli).
+From the ha-smoketest checkout, set up the [Python CLI](developers.md#run-from-a-source-checkout).
 Use a fresh directory for your plan if you already have a private
 `smoketest.yaml`. You can also pass `--output FILE` and then `--config FILE`.
 

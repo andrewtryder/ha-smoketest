@@ -1,6 +1,6 @@
 # Configuration and credentials
 
-Run commands from your ha-smoketest checkout after [installation](https://github.com/andrewtryder/ha-smoketest/blob/main/README.md#quick-start).
+Run commands from your ha-smoketest checkout after [installation](developers.md#run-from-a-source-checkout).
 
 ## Use existing local checkouts and .env files
 
