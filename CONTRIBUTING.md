@@ -47,8 +47,14 @@ and breaking changes bump minor before 1.0, major after. Review the generated
 diff, validate the package, then merge to create a v-prefixed tag and GitHub
 release.
 
-When Release Please creates a new stable release on main, the same workflow
-builds the tagged commit for Linux AMD64 and ARM64. Only the publish job
+A push to `main` runs Release Please. A separate run of
+`release-please.yml` on the new `vX.Y.Z` tag handles publication.
+The tag must match the version in the manifest, package and lockfile.
+The workflow verifies the triggering commit against the tag and main history
+and checks that GitHub lists it as the latest stable release. Deleted and
+force-updated tags cannot start the publication jobs.
+
+The tag run builds Docker images for Linux AMD64 and ARM64. Only the Docker job
 has package write access. It pushes `vX.Y.Z`, `X.Y.Z` and `latest` to
 `ghcr.io/<owner>/<repository>`, inspects the index and runs the bundled
 validator. PRs and ordinary pushes only test images.
@@ -59,10 +65,13 @@ pulls, then test the [release image](docs/docker.md#use-a-release-image)
 from a signed-out client. If a registry step fails, re-run the failed job
 on that release workflow while the release is still the latest.
 
-Maintainers can configure a scoped `RELEASE_PLEASE_TOKEN` to trigger CI on
-generated PRs. The fallback GitHub token requires Actions permission to create
-PRs and its generated events may require manually starting checks. Release
-credentials belong only in the main-branch release workflow.
+With a scoped `RELEASE_PLEASE_TOKEN`, the tag push starts the tag run
+directly. When Release Please uses the default GitHub token, GitHub suppresses
+the resulting push trigger. In that case only, the `dispatch-tag` job uses
+`actions: write` to request the same workflow at the new tag with
+`publish=true`. It runs without a checkout or access to the PyPI environment.
+The default token also needs permission to create PRs, and generated PRs
+may require manually starting checks.
 
 ## Documentation
 
@@ -92,10 +101,10 @@ Publishing settings instead.
 | Environment | `pypi` |
 
 A pending publisher does not reserve the name. Protect the GitHub `pypi`
-environment with required reviewers and allow only the `main` branch.
-Publishing runs in the same workflow that creates the release so it also
-works when the tag was created with the default GitHub token. No static
-PyPI token is needed.
+environment with required reviewers and a **tag** rule matching `v*`.
+No branches should be allowed. The workflow filename, environment and
+OIDC publisher stay the same for both tag triggers. No static PyPI token
+is needed.
 
 The workflow checks the release commit, tag, distribution metadata, archive
 contents and fresh installs. It records SHA-256 checksums and stops if the
@@ -103,7 +112,13 @@ version is already on PyPI or the lookup fails. After Docker verification,
 review the checksums in the Actions summary before approving the `pypi`
 deployment. The publishing job downloads the validated artifacts, verifies
 their checksums and publishes via OIDC. Only this job gets an ID token.
-To validate a branch without publishing, use the Tests workflow on a PR.
+For validation alone, use the Tests workflow on a PR or manually run
+Release Please with `publish` unchecked. A manual run never creates a release.
+To recover a missed tag trigger, first confirm no publication is running and
+select the latest stable release tag with `publish` checked. This starts
+**both** Docker and Python publication, including Docker's `latest` tag.
+For a failed PyPI upload, prefer retrying only the failed jobs after
+checking which artifacts already exist.
 
 Verify both artifacts and run
 `uvx --from ha-smoketest==X.Y.Z ha-smoketest check --dry-run` in a
