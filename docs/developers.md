@@ -2,7 +2,7 @@
 
 Use a trusted checkout with a standard HACS layout. The runner checks the
 working tree, including uncommitted changes. It never needs your home
-Home Assistant URL or token. Versioned examples use v0.5.0.
+Home Assistant URL or token. Versioned examples use v0.6.0.
 
 ## How the checks work together
 
@@ -33,7 +33,7 @@ Look for `PASS` on that flow. `PLATFORM_OK` covers imports only.
 
 Use `uvx` for a single run or `uv tool install` for a persistent command as
 shown in the [quick start](https://github.com/andrewtryder/ha-smoketest/blob/main/README.md#test-your-hacs-integration).
-Existing pipx users can run `pipx install git+https://github.com/andrewtryder/ha-smoketest.git@v0.5.0`.
+Existing pipx users can run `pipx install git+https://github.com/andrewtryder/ha-smoketest.git@v0.6.0`.
 With pip, activate a dedicated virtual environment in a runner checkout and
 run `python -m pip install -e .`.
 
@@ -88,7 +88,7 @@ With v0.6.0 or a development checkout, [generate a stable and beta workflow](git
 with `ha-smoketest init --github-actions`. The v0.6.0 action also adds
 a job summary with a reproduction command and fixed troubleshooting hints.
 
-Prefer a single target on v0.5.0? Add the following to `.github/workflows/smoke.yml` in your integration.
+Prefer a single target? Add the following to `.github/workflows/smoke.yml` in your integration.
 Use a disposable GitHub-hosted Linux runner with Docker and Python 3.11+.
 The action installs the runner from its own lockfile in a temporary
 environment. It tests the checked-out code on every pull request and needs no
@@ -107,7 +107,7 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
         with:
           persist-credentials: false
-      - uses: andrewtryder/ha-smoketest@v0.5.0
+      - uses: andrewtryder/ha-smoketest@v0.6.0
         id: smoke
 ```
 
@@ -131,7 +131,7 @@ docker run --rm --init --stop-timeout 45 \
   -v /var/run/docker.sock:/var/run/docker.sock \
   -v "$PWD/custom_components:/work/custom_components:ro" \
   -v "$PWD/smoketest-results:/results" \
-  ghcr.io/andrewtryder/ha-smoketest:v0.5.0 check
+  ghcr.io/andrewtryder/ha-smoketest:v0.6.0 check
 ```
 
 ## Go beyond imports

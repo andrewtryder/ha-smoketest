@@ -31,9 +31,8 @@ uv run --locked ha-smoketest init --github-actions \
 By default, an installed release uses its own action tag. For a reviewed,
 immutable pin, add `--action-ref` followed by a full 40-character lowercase
 commit SHA **from ha-smoketest**. Use the feature commit for preview testing.
-Before Release Please bumps the package version, a development checkout can
-still generate a v0.5.0 reference, which lacks job summaries. Review the
-`uses` line after generating. Keep the action pin updated with Dependabot
+A development checkout may still refer to the last published release.
+Review the `uses` line and keep the action pin updated with Dependabot
 or a reviewed PR.
 
 ## Read the checks

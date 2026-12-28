@@ -4,7 +4,7 @@ build-backend = "setuptools.build_meta"
 
 [project]
 name = "ha-smoketest"
-version = "0.5.0"
+version = "0.6.0"
 description = "Run custom integrations in a disposable Home Assistant instance"
 license = "MIT"
 readme = "README.md"
@@ -13,7 +13,7 @@ dependencies = ["python-dotenv>=1.0,<2", "PyYAML>=6.0.2,<7", "websockets>=15,<18
 
 [project.urls]
 Homepage = "https://github.com/andrewtryder/ha-smoketest"
-Documentation = "https://github.com/andrewtryder/ha-smoketest/tree/main/docs"
+Documentation = "https://andrewtryder.github.io/ha-smoketest/"
 Issues = "https://github.com/andrewtryder/ha-smoketest/issues"
 
 [project.scripts]
