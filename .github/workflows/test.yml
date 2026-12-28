@@ -111,9 +111,4 @@ jobs:
           source: ./docs
           destination: ./_site
       - name: Verify the guide index, links and branding
-        run: |
-          test -s _site/assets/icon.png
-          test -s _site/assets/docs.css
-          grep -F 'github-actions.html' _site/index.html
-          grep -F 'ha-smoketest init --github-actions' _site/github-actions.html
-          grep -F 'aria-label="Documentation"' _site/developers.html
+        run: python3 scripts/check-pages.py
