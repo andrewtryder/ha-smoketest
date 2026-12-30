@@ -4,7 +4,7 @@ build-backend = "setuptools.build_meta"
 
 [project]
 name = "ha-smoketest"
-version = "0.7.0"
+version = "0.9.0"
 description = "Run custom integrations in a disposable Home Assistant instance"
 license = "MIT"
 readme = "README.md"

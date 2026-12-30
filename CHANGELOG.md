@@ -1,5 +1,13 @@
 # Changelog
 
+## [0.9.0](https://github.com/andrewtryder/ha-smoketest/compare/v0.7.0...v0.9.0) (2026-12-30)
+
+
+### Features
+
+* add standalone HTML reports and checkout diagnostics ([#21](https://github.com/andrewtryder/ha-smoketest/issues/21)) ([d2d6e5c](https://github.com/andrewtryder/ha-smoketest/commit/d2d6e5ced42fb1cb239ff86210f187213c32edb7))
+* compare Home Assistant images by digest and prepare PyPI publishing ([#20](https://github.com/andrewtryder/ha-smoketest/issues/20)) ([616f59c](https://github.com/andrewtryder/ha-smoketest/commit/616f59c6600ab144846cf7277e5008d36acd61a8))
+
 ## [0.7.0](https://github.com/andrewtryder/ha-smoketest/compare/v0.6.0...v0.7.0) (2026-12-28)
 
 
