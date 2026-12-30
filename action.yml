@@ -10,6 +10,9 @@ inputs:
   ha:
     description: Home Assistant image tag
     default: stable
+  matrix:
+    description: Comma-separated HA tags for a single deduplicated job, overriding ha
+    default: ""
   baseline:
     description: Optional path to a trusted baseline for this HA target
     default: ""
@@ -18,10 +21,10 @@ inputs:
     default: "false"
 outputs:
   junit:
-    description: Absolute path to the JUnit XML report on the runner
+    description: Absolute path to the JUnit XML report (single target only)
     value: ${{ steps.check.outputs.junit }}
   summary:
-    description: Absolute path to the JSON report on the runner
+    description: Absolute path to summary.json or matrix.json on the runner
     value: ${{ steps.check.outputs.summary }}
 runs:
   using: composite
@@ -36,18 +39,30 @@ runs:
         CHECK_PATH: ${{ inputs.path }}
         CHECK_DOMAIN: ${{ inputs.domain }}
         HA_VERSION: ${{ inputs.ha }}
+        MATRIX_TAGS: ${{ inputs.matrix }}
         BASELINE: ${{ inputs.baseline }}
         STRICT: ${{ inputs.fail-on-regression }}
       run: |
         set -euo pipefail
         work=$(mktemp -d "$RUNNER_TEMP/ha-smoketest.XXXXXXXX")
-        echo "junit=$work/results/junit.xml" >> "$GITHUB_OUTPUT"
-        echo "summary=$work/results/summary.json" >> "$GITHUB_OUTPUT"
+        if [[ -n "$MATRIX_TAGS" ]]; then
+          echo "summary=$work/results/matrix.json" >> "$GITHUB_OUTPUT"
+          [[ "$MATRIX_TAGS" =~ ^[a-zA-Z0-9_.-]+(,[a-zA-Z0-9_.-]+)*$ ]] || exit 2
+          IFS=, read -ra targets <<< "$MATRIX_TAGS"
+          args=(--matrix)
+          for target in "${targets[@]}"; do
+            args+=("--ha=$target")
+          done
+        else
+          echo "junit=$work/results/junit.xml" >> "$GITHUB_OUTPUT"
+          echo "summary=$work/results/summary.json" >> "$GITHUB_OUTPUT"
+          args=(--ha "$HA_VERSION")
+        fi
         echo "python=$work/venv/bin/python" >> "$GITHUB_OUTPUT"
         # Always use the action's lockfile, independent of the caller's Python project.
         UV_PROJECT_ENVIRONMENT="$work/venv" uv sync --directory "$GITHUB_ACTION_PATH" \
           --locked --no-editable --no-config --python 3.13
-        args=(--junit --ha "$HA_VERSION" --results-dir "$work/results")
+        args+=(--junit --results-dir "$work/results")
         if [[ -n "$BASELINE" ]]; then
           args+=(--baseline "$BASELINE")
         fi

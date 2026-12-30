@@ -68,7 +68,7 @@ def create(output, entries):
         raise
 
 
-def github_actions(root, domain, repo, ref):
+def github_actions(root, domain, repo, ref, weekly=False):
     """Generate a single offline workflow without modifying existing user files."""
     if repo is not None and not matches(REPO, repo):
         raise Invalid("--repo expects OWNER/REPO")
@@ -82,7 +82,10 @@ def github_actions(root, domain, repo, ref):
     if not ref:
         tag = release_tag()
         ref = tag if tuple(map(int, tag[1:].split("."))) >= (0, 5, 0) else "v0.5.0"
-    template = resources.files("ha_smoketest").joinpath("templates/github-actions.yaml")
+    if weekly and ref.startswith("v") and tuple(map(int, ref[1:].split("."))) < (0, 8, 0):
+        raise Invalid("weekly matrices require v0.8.0 or --action-ref with a reviewed matrix commit")
+    name = "weekly.yaml" if weekly else "github-actions.yaml"
+    template = resources.files("ha_smoketest").joinpath("templates", name)
     content = template.read_text(encoding="utf-8").replace("ACTION_REF", ref).replace("@DOMAIN@", domain)
     folder = root
     for name in (".github", "workflows"):
@@ -90,12 +93,15 @@ def github_actions(root, domain, repo, ref):
         if folder.is_symlink():
             raise Invalid("refusing to write through a symlink in .github/workflows")
         folder.mkdir(exist_ok=True)
-    workflow = folder / "ha-smoketest.yml"
+    workflow = folder / ("ha-smoketest-weekly.yml" if weekly else "ha-smoketest.yml")
     try:
         with workflow.open("x", encoding="utf-8") as out:
             out.write(content)
     except FileExistsError as exc:
-        raise Invalid(".github/workflows/ha-smoketest.yml already exists. Review it before replacing it.") from exc
+        raise Invalid(f"{workflow} already exists. Review it before replacing it.") from exc
+    if weekly:
+        print(f"Created {workflow} for {domain} using {ref} (weekly stable, beta and previous).")
+        return
     print(f"Created {workflow} for {domain} using {ref} (stable and beta).")
     if ref == "v0.5.0":
         print("This release predates job summaries. Use --action-ref with a reviewed commit to preview them.")
@@ -110,6 +116,8 @@ def main(argv):
                         help="omit =DOMAIN to discover it online, supply it to stay offline")
     parser.add_argument("--output", type=Path, help="new project (default ha-checks) or existing Actions checkout (default .)")
     parser.add_argument("--github-actions", action="store_true", help="add stable and beta checks to an integration checkout")
+    parser.add_argument("--weekly", action="store_true",
+                        help="generate a separate weekly compatibility matrix with --github-actions")
     parser.add_argument("--repo", metavar="OWNER/REPO", help="GitHub Actions badge destination")
     parser.add_argument("--domain", help="GitHub Actions component for a multi-integration checkout")
     parser.add_argument("--action-ref", metavar="SHA", help="pin the action to a reviewed commit instead of the installed release")
@@ -118,8 +126,10 @@ def main(argv):
         if args.github_actions:
             if args.entries:
                 raise Invalid("use --output for the checkout path and --repo for the badge")
-            github_actions(args.output or Path.cwd(), args.domain, args.repo, args.action_ref)
+            github_actions(args.output or Path.cwd(), args.domain, args.repo, args.action_ref, args.weekly)
             return 0
+        if args.weekly:
+            raise Invalid("--weekly requires --github-actions")
         if any(value is not None for value in (args.repo, args.domain, args.action_ref)):
             raise Invalid("--repo, --domain and --action-ref require --github-actions")
         if not args.entries:

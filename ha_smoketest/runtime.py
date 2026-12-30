@@ -23,6 +23,7 @@ import yaml
 from .config import TAG
 from .reporting import Failure
 
+HA_IMAGE = "ghcr.io/home-assistant/home-assistant"
 LIMIT = 64 * 1024 * 1024
 _MODULE_RE = re.compile(r"[A-Za-z0-9_.]{1,128}")
 
@@ -236,15 +237,19 @@ def container(root: Path, settings):
         ]
     config.write_text(yaml.safe_dump(configuration))
     name = "ha-smoketest-" + secrets.token_hex(10)
-    image = "ghcr.io/home-assistant/home-assistant:" + settings["version"]
-    try:
-        docker("pull", image, timeout=900)
-    except (subprocess.SubprocessError, OSError) as exc:
-        raise Failure(
-            "ha_startup_failure",
-            "Home Assistant image pull failed",
-            "docker pull failed",
-        ) from exc
+    if "_digest" in settings:
+        # Matrix checks have already pulled this exact image.
+        image = HA_IMAGE + "@" + settings["_digest"]
+    else:
+        image = HA_IMAGE + ":" + settings["version"]
+        try:
+            docker("pull", image, timeout=900)
+        except (subprocess.SubprocessError, OSError) as exc:
+            raise Failure(
+                "ha_startup_failure",
+                "Home Assistant image pull failed",
+                "docker pull failed",
+            ) from exc
 
     created = False
     try:

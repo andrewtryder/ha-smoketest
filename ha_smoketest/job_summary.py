@@ -1,4 +1,4 @@
-"""Render one platform check for GitHub's job summary, without log or exception text."""
+"""Render platform checks for GitHub's job summary, without log or exception text."""
 
 import json
 import re
@@ -63,7 +63,11 @@ def render(report, target):
 
 def read_summary(path, target):
     try:
-        return render(json.loads(path.read_text(encoding="utf-8")), target)
+        report = json.loads(path.read_text(encoding="utf-8"))
+        if path.name == "matrix.json":
+            from .matrix import render as render_matrix
+            return render_matrix(report)
+        return render(report, target)
     except (OSError, ValueError, KeyError, TypeError, AttributeError):
         return ("## Home Assistant · Report unavailable\n\n"
                 "Check the action logs and run `ha-smoketest check --dry-run` "
