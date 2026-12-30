@@ -12,8 +12,9 @@ from . import cli, config, discovery, matrix
 
 def check(args, snapshot):
     versions = args.ha or (matrix.DEFAULTS if args.matrix else ["stable"])
-    if args.matrix and any(tag.casefold() == "matrix.json" for tag in versions):
-        raise config.Invalid("matrix.json is reserved for the compatibility report")
+    reserved = {"matrix.json", "report.html"} if args.html else {"matrix.json"}
+    if args.matrix and any(tag.casefold() in reserved for tag in versions):
+        raise config.Invalid("image tag conflicts with a matrix output file")
     if args.matrix and (args.baseline or args.clean_on_success):
         raise config.Invalid("matrix checks require separate reports without baseline or clean-on-success")
     if args.baseline and len(versions) != 1:
@@ -54,7 +55,8 @@ def check(args, snapshot):
         plan["runner"]["results_dir"] = str(folder)
         print(f"Home Assistant {tag} → {folder}", flush=True)
         codes[tag] = cli.run(plan, Path.cwd(), propagate_interrupt=True,
-                             write_junit=args.junit, clean_on_success=args.clean_on_success,
+                             write_junit=args.junit, write_html=args.html,
+                             clean_on_success=args.clean_on_success,
                              baseline=args.baseline, fail_on_regression=args.fail_on_regression)
     if len(codes) > 1:
         print("Compatibility  " + "  ".join(
@@ -83,7 +85,7 @@ def main(argv):
     args = parser.parse_args(argv)
     if args.fail_on_regression and not args.baseline:
         parser.error("--fail-on-regression requires --baseline")
-    if args.dry_run and (args.junit or args.clean_on_success or args.baseline):
+    if args.dry_run and (args.html or args.junit or args.clean_on_success or args.baseline):
         parser.error("--dry-run does not create reports")
     previous = signal.signal(signal.SIGTERM, cli.interrupt)
     try:

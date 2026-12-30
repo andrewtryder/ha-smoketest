@@ -31,17 +31,22 @@ def select(names, domain):
     return choices[0]
 
 
-def checkout(root, components, domain):
+def checkout_domain(root, domain):
     source = root / "custom_components"
     if source.is_symlink() or not source.is_dir():
         raise Invalid("run check from a repository containing custom_components/ or pass its path")
     try:
         names = (p.name for p in source.iterdir() if not p.is_symlink()
                  and p.is_dir() and (p / "manifest.json").is_file())
-        domain = select(names, domain)
+        return select(names, domain)
+    except OSError as exc:
+        raise Invalid("cannot read custom_components. Check permissions") from exc
+
+
+def checkout(root, components, domain):
+    domain = checkout_domain(root, domain)
+    try:
         runtime.stage_local(root, components, domain)
-    except Invalid:
-        raise
     except Exception as exc:
         raise Invalid("check manifest.json syntax and domain, __init__.py and file permissions. "
                       "Symlinks are unsupported") from exc

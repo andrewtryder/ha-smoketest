@@ -21,6 +21,7 @@ for artifact in "dist/ha_smoketest-$version-py3-none-any.whl" "dist/ha_smoketest
   uv venv "$env"
   uv pip install --no-cache --python "$env/bin/python" "$artifact"
   "$env/bin/python" -I -c 'from importlib.metadata import version; import sys; assert version("ha-smoketest") == sys.argv[1]' "$version"
+  "$env/bin/python" -I "$root/scripts/test-installed.py" "$env/bin/ha-smoketest"
   "$env/bin/ha-smoketest" check demo --matrix --dry-run
   "$env/bin/ha-smoketest" init owner/demo=smoke_demo --output "$env/project"
   "$env/bin/ha-smoketest" validate --config "$env/project/checks.yaml"

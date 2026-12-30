@@ -19,6 +19,44 @@ SCHEMA_VERSION = "1.1"
 RESULT_CODES = {"FAIL": 0, "PASS": 1, "SKIPPED": 2, "IMPORTED": 3, "NOT_RUN": 4, "PLATFORM_OK": 5}
 PASSED = {"flow": "PASS", "platform": "PLATFORM_OK", "import": "IMPORTED"}
 SUCCESS_FIELDS = {"flow": "success", "platform": "platform_success", "import": "import_success"}
+ENTITY_COUNTS = ("total", "healthy", "unknown", "unavailable")
+
+
+def entity_counts(row, *, limit=2**53):
+    """Return only known counts, with expected unknowns included in the unknown bucket."""
+    counts = {key: row["entities"][key] for key in ENTITY_COUNTS}
+    expected = row.get("expected_unknown", 0)
+    if (any(type(n) is not int or not 0 <= n <= limit for n in counts.values())
+            or counts["total"] != counts["healthy"] + counts["unknown"] + counts["unavailable"]
+            or type(expected) is not int or not 0 <= expected <= counts["unknown"]):
+        raise ValueError("Inconsistent entity counts")
+    return counts
+
+
+def validate_matrix_reuse(rows):
+    """Each reused result must identify the first run of the same image."""
+    originals = {}
+    targets = set()
+    for row in rows:
+        target = row["target"]
+        if not isinstance(target, str) or not target or target in targets:
+            raise ValueError("Invalid or duplicate matrix target")
+        targets.add(target)
+        digest = row.get("digest")
+        reuse = row.get("reused_from")
+        if digest is None and reuse is None:
+            continue  # Image resolution can fail before the runner has a digest.
+        if not isinstance(digest, str) or not re.fullmatch(r"sha256:[0-9a-f]{64}", digest):
+            raise ValueError("Invalid matrix digest")
+        original = originals.get(digest)
+        if original is None:
+            if reuse is not None:
+                raise ValueError("Missing original matrix result")
+            originals[digest] = row
+        elif (reuse != original["target"] or row["status"] != original["status"]
+              or row["exit_code"] != original["exit_code"]
+              or row.get("homeassistant_version") != original.get("homeassistant_version")):
+            raise ValueError("Inconsistent reused matrix result")
 
 
 def check_type(row):
@@ -490,24 +528,15 @@ def render_prometheus(
 
         diag = row.get("diagnostics") or {}
         if diag.get("entities_checked"):
+            entities = entity_counts(row)
             for key, count in entity_metrics(row).items():
                 metric = "ha_smoketest_" + key
                 description = ("Configured entity health code." if key.startswith("state_")
                                else "Count of entities by health classification.")
                 series.setdefault(metric, (description, []))[1].append(f"{metric}{{{labels}}} {count}")
-            entities = row.get("entities") or {}
-            series["ha_smoketest_entities_unknown"][1].append(
-                f"ha_smoketest_entities_unknown{{{labels}}} {int(entities.get('unknown', 0))}"
-            )
-            series["ha_smoketest_entities_total"][1].append(
-                f"ha_smoketest_entities_total{{{labels}}} {int(entities.get('total', 0))}"
-            )
-            series["ha_smoketest_entities_healthy"][1].append(
-                f"ha_smoketest_entities_healthy{{{labels}}} {int(entities.get('healthy', 0))}"
-            )
-            series["ha_smoketest_entities_unavailable"][1].append(
-                f"ha_smoketest_entities_unavailable{{{labels}}} {int(entities.get('unavailable', 0))}"
-            )
+            for key, count in entities.items():
+                metric = "ha_smoketest_entities_" + key
+                series[metric][1].append(f"{metric}{{{labels}}} {count}")
 
         last_success: float | None = None
         if is_pass and finish_epoch is not None:

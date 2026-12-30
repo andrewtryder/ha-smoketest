@@ -9,7 +9,8 @@ from datetime import datetime, timezone
 from pathlib import Path
 
 from .entity_diagnostics import metrics as entity_metrics
-from .reporting import PASSED, RESULT_CODES, SCHEMA_VERSION, SUCCESS_FIELDS, check_type, coverage_fields, versions
+from .reporting import (PASSED, RESULT_CODES, SCHEMA_VERSION, SUCCESS_FIELDS, check_type,
+                        coverage_fields, entity_counts, versions)
 
 
 def identifier(value):
@@ -76,11 +77,10 @@ def render_influx(report, *, runner=None, environment="test", suite="manual",
         for key in ("duration_seconds", "setup_duration_seconds"):
             if row.get(key) is not None:
                 metrics.append(f"{key}={duration(row[key])}")
-        if row.get("diagnostics", {}).get("entities_checked") is True:
-            for key in ("total", "healthy", "unknown", "unavailable"):
-                count = row["entities"][key]
-                if type(count) is not int or not 0 <= count <= 2**53:
-                    raise ValueError
+        checked = row.get("diagnostics", {}).get("entities_checked") is True
+        counts = entity_counts(row) if checked or "entities" in row else {}
+        if checked:
+            for key, count in counts.items():
                 metrics.append(f"entities_{key}={count}i")
             if extra := entity_metrics(row):
                 metrics.extend(f"{key}={value}i" for key, value in extra.items())

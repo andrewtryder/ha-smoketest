@@ -115,3 +115,19 @@ class OnboardingTests(unittest.TestCase):
         self.assertEqual(cli.main(["doctor"]), 2)
         self.assertIn("socket permissions", self.out.getvalue())
         self.assertNotIn("PRIVATE", self.out.getvalue())
+
+    def test_doctor_checkout_never_imports_or_reads_dotenv_or_config(self):
+        self.path.write_text("unrelated yaml")
+        self.component(self.repo, "other")
+        args = ["doctor", "--checkout", str(self.repo)]
+        with patch.object(config, "dotenv_values", side_effect=AssertionError), \
+                patch.object(config, "load", side_effect=AssertionError):
+            self.assertEqual(cli.main(args), 2)
+            self.assertIn("demo, other", self.out.getvalue())
+            self.assertEqual(cli.main(args + ["--domain", "demo"]), 0)
+            manifest = self.repo / "custom_components/demo/manifest.json"
+            manifest.write_text('{"domain":"demo","requirements":"PRIVATE"}')
+            self.assertEqual(cli.main(args + ["--domain", "demo"]), 2)
+        self.assertNotIn("PRIVATE", self.out.getvalue() + self.err.getvalue())
+        self.assertFalse(Path("smoketest-results").exists())
+        self.assertTrue(all(call.args[0] == "info" for call in self.docker.call_args_list))

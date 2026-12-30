@@ -215,3 +215,34 @@ integrations:
         self.assertIn("Unable to write junit.xml", self.err.getvalue())
         self.assertEqual(self.report()["status"], "PASS")
         self.assertEqual(sorted(p.name for p in path.parent.iterdir()), ["junit.xml", "summary.json"])
+
+    def test_html_is_opt_in_and_survives_clean_success(self):
+        folder = Path("smoketest-results")
+        self.assertEqual(cli.main(["check"]), 0)
+        self.assertFalse((folder / "report.html").exists())
+        self.assertEqual(cli.main(["check", "--html", "--clean-on-success", "--results-dir", "out"]), 0)
+        self.assertFalse(Path("out/summary.json").exists())
+        self.assertIn("PLATFORM_OK", Path("out/report.html").read_text())
+        with self.assertRaises(SystemExit):
+            cli.main(["check", "--dry-run", "--html"])
+
+    def test_failed_and_successful_html_per_target(self):
+        self.probe.side_effect = [runtime.Failure("import_failure", "Failed", "PRIVATE"), ["sensor"]]
+        self.assertEqual(cli.main(["check", "--ha", "stable", "--ha", "beta", "--html", "--junit"]), 1)
+        folder = Path("smoketest-results")
+        first = (folder / "stable/report.html").read_text()
+        self.assertIn("Check imports", first)
+        self.assertNotIn("PRIVATE", first)
+        self.assertIn("PLATFORM_OK", (folder / "beta/report.html").read_text())
+        self.assertTrue((folder / "beta/junit.xml").exists())
+
+    def test_html_directory_conflict_retains_json(self):
+        Path("smoketest-results/report.html").mkdir(parents=True)
+        self.assertEqual(cli.main(["check", "--html", "--clean-on-success"]), 2)
+        self.assertEqual(self.report()["status"], "PASS")
+
+    def test_html_output_cannot_replace_baseline_or_metrics(self):
+        Path("smoketest.yaml").write_text("version: 1\nintegrations:\n  org/a: {domain: demo, local_path: .}\n")
+        for flag in ("--baseline", "--prometheus-file"):
+            self.assertEqual(cli.main(["run", "--html", flag, "smoketest-results/report.html"]), 2)
+        self.assertFalse(self.roots)

@@ -13,6 +13,9 @@ inputs:
   matrix:
     description: Comma-separated HA tags for a single deduplicated job, overriding ha
     default: ""
+  html:
+    description: Write a standalone HTML report for this check or matrix
+    default: "false"
   baseline:
     description: Optional path to a trusted baseline for this HA target
     default: ""
@@ -20,6 +23,9 @@ inputs:
     description: Fail when the baseline comparison reports changes
     default: "false"
 outputs:
+  html:
+    description: Path to report.html when requested
+    value: ${{ steps.check.outputs.html }}
   junit:
     description: Absolute path to the JUnit XML report (single target only)
     value: ${{ steps.check.outputs.junit }}
@@ -39,6 +45,7 @@ runs:
         CHECK_PATH: ${{ inputs.path }}
         CHECK_DOMAIN: ${{ inputs.domain }}
         HA_VERSION: ${{ inputs.ha }}
+        HTML_REPORT: ${{ inputs.html }}
         MATRIX_TAGS: ${{ inputs.matrix }}
         BASELINE: ${{ inputs.baseline }}
         STRICT: ${{ inputs.fail-on-regression }}
@@ -63,6 +70,10 @@ runs:
         UV_PROJECT_ENVIRONMENT="$work/venv" uv sync --directory "$GITHUB_ACTION_PATH" \
           --locked --no-editable --no-config --python 3.13
         args+=(--junit --results-dir "$work/results")
+        if [[ "$HTML_REPORT" == true ]]; then
+          args+=(--html)
+          echo "html=$work/results/report.html" >> "$GITHUB_OUTPUT"
+        fi
         if [[ -n "$BASELINE" ]]; then
           args+=(--baseline "$BASELINE")
         fi

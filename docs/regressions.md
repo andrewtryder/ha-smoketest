@@ -61,29 +61,34 @@ in check type, failed checks, decreases in total or healthy entity counts,
 increases in unknown or unavailable counts, and setup times that at least
 double **and** increase by five seconds or more. Timing is advisory by default.
 
-For an optional sensor that legitimately reports `unknown`, add its exact ID
-under the integration's existing `expect` block.
+For a sensor that legitimately reports `unknown` until the first delivery,
+add its exact ID to `expect.allow_unknown`. Starting in v0.9.0, use
+`domain.*_suffix` when the device prefix varies across installations.
 
 ```yaml
 expect:
   min_entities: 1
   entity_ids: [sensor.example_level]
-  allow_unknown: [sensor.example_last_event]
+  allow_unknown: [sensor.example_last_event, sensor.*_last_delivery]
   report_entities:
     level: sensor.example_level
-    last_event: sensor.*_last_event
+    last_delivery: sensor.*_last_delivery
 ```
 
 An allowed unknown counts as expected only for comparison. It cannot
 satisfy readiness, hide an unavailable entity or override a required ID.
-The report and metrics retain the actual counts.
+The report and metrics retain the actual counts. Each selector must match
+exactly one enabled entity in this entry, even if only one of several
+matches is unknown. For multiple tanks, list their exact IDs instead.
+Zero matches grant no exception. Use `report_entities` to see a missing or
+ambiguous match. A selector overlapping any required ID fails validation.
 
 ### Understand an unknown count
 
 A fresh button may never have been pressed and an event may never have
 fired. Each flow snapshot splits its raw unknown count into three groups.
 
-- **Optional** covers literal `unknown` states on exact `allow_unknown` IDs.
+- **Optional** covers literal `unknown` states on uniquely matched `allow_unknown` entities.
 - **Uninitialized** covers other non-required buttons and events with
   literal `unknown`. This is a startup heuristic. Require an ID explicitly
   if its initial state matters.

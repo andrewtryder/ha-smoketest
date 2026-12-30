@@ -71,8 +71,13 @@ class MatrixTests(unittest.TestCase):
         self.assertEqual(cli.main(["check", "--matrix", "--ha", "stable", "--ha", "beta",
                                    "--ha", "2026.9.1"]), 1)
         self.download.assert_not_called()
-        rows = json.loads(self.path.read_text())["targets"]
+        data = json.loads(self.path.read_text())
+        rows = data["targets"]
         self.assertEqual([r["status"] for r in rows], ["FAIL", "FAIL", "PASS"])
+        self.assertEqual(cli.main(["report", str(self.path)]), 0)
+        rows[1].update(status="PASS", exit_code=0)
+        self.path.write_text(json.dumps(data))
+        self.assertIn("Report unavailable", job_summary.read_summary(self.path, ""))
 
     def test_lookup_and_pull_failures_are_isolated_and_redacted(self):
         self.download.return_value = json.dumps([release("2026.5.0"), release("2026.3.1")])
@@ -127,3 +132,14 @@ class MatrixTests(unittest.TestCase):
         self.assertEqual(action["with"], {"matrix": "stable,beta,previous", "domain": "smoke_demo"})
         self.download.assert_not_called()
         self.docker.assert_not_called()
+
+    def test_html_compares_all_targets_but_counts_each_execution_once(self):
+        self.assertEqual(cli.main(["check", "--matrix", "--html"]), 0)
+        report = (self.path.parent / "report.html").read_text()
+        self.assertIn("Reused from", report)
+        self.assertIn("beta", report)
+        self.assertEqual(report.count("smoke_demo"), 2)
+        self.assertEqual(self.probe.call_count, 2)
+        self.assertFalse((self.path.parent / "beta").exists())
+        self.assertEqual(cli.main(["check", "--matrix", "--ha", "report.html", "--html"]), 2)
+        self.assertEqual((self.path.parent / "report.html").read_text(), report)

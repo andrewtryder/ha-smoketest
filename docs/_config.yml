@@ -23,4 +23,6 @@ guides:
   - [Configuration, configuration]
   - [CI and cron, ci]
   - [Read results, results]
+  - [Troubleshooting, troubleshooting]
+  - [Baselines, regressions]
   - [Monitoring, monitoring]

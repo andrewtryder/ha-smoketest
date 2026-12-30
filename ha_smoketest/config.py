@@ -8,7 +8,7 @@ from zoneinfo import ZoneInfo, ZoneInfoNotFoundError
 import yaml
 from dotenv import dotenv_values
 
-from .entity_diagnostics import ALIAS, SELECTOR
+from .entity_diagnostics import ALIAS, SELECTOR, matching_ids
 
 ENV = re.compile(r"\$\{([A-Za-z_][A-Za-z_0-9]*)\}")
 SECRET = re.compile(r"password|secret|token|api_key", re.I)
@@ -183,8 +183,9 @@ def validate(cfg, base, only=None, *, include_disabled=False, env_root=None):
                 matches(ALIAS, alias) and matches(SELECTOR, selector)
                 for alias, selector in probes.items()), "invalid report_entities")
             allowed = expect.get("allow_unknown", [])
-            check(isinstance(allowed, list) and all(matches(NAME + r"\.[a-z0-9_]+", x) for x in allowed)
-                  and not set(ids).intersection(allowed), "invalid or required allow_unknown entity")
+            check(isinstance(allowed, list) and all(
+                matches(SELECTOR, x) and not matching_ids(x, ids) for x in allowed
+            ), "invalid or required allow_unknown entity")
         if (include_disabled or spec.get("enabled", True)) and (not only or repo == only):
             selected[repo] = spec
     check(selected, "no enabled integrations selected")
