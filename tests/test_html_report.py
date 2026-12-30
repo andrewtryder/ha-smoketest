@@ -111,3 +111,8 @@ class HtmlTests(unittest.TestCase):
                 html_report.write(self.report, Path("."))
         self.assertEqual(list(Path(".").iterdir()), [Path("report.html")])
         self.assertEqual(Path("report.html").read_text(), "original")
+
+    def test_unknowns_visible_when_no_exception_matched(self):
+        del self.row["expected_unknown"]
+        output = html_report.render(self.report)
+        self.assertIn("0 expected unknown · 2 unexpected unknown", output)

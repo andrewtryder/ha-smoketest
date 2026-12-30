@@ -116,8 +116,8 @@ def integration(row):
     counts = reporting.entity_counts(row) if level == "flow" else None
     if counts and (status == "PASS" or counts["total"]):
         result.append('<p>' + ' · '.join(f"{value} {key}" for key, value in counts.items()) + '</p>')
-        if counts["unknown"] and "expected_unknown" in row:
-            expected = row["expected_unknown"]
+        if counts["unknown"]:
+            expected = row.get("expected_unknown", 0)
             result.append(f'<p class="note">{number(expected)} expected unknown · '
                           f'{number(counts["unknown"] - expected)} unexpected unknown</p>')
     elif status == "PLATFORM_OK":

@@ -2,6 +2,14 @@
 
 Run commands from your ha-smoketest checkout after [installation](developers.md#run-from-a-source-checkout).
 
+## Optional readings
+
+If a sensor legitimately starts in state `unknown`, use
+[`expect.allow_unknown`](regressions.md#functional-checks) for
+regression comparisons. Use an exact ID or, with v0.9.0, a unique selector
+such as `sensor.*_last_delivery`. The minimum healthy count and required
+entity checks still apply.
+
 ## Use existing local checkouts and .env files
 
 Use one directory for your checkouts. The [collection](https://github.com/andrewtryder/ha-smoketest/blob/main/examples/collection.yaml)

@@ -171,7 +171,7 @@ class RegressionTests(unittest.TestCase):
         probes = {"level": "sensor.level", "optional": "sensor.*_optional", "miss": "event.missing",
                   "sync": "button.*_sync", "offline": "event.offline", "empty": "button.empty"}
         spec = dict(domain="demo", setup="flow", _track_entities=True,
-                    expect=dict(min_entities=1, entity_ids=[], allow_unknown=["sensor.private_optional"],
+                    expect=dict(min_entities=1, entity_ids=[], allow_unknown=["sensor.*_optional"],
                                 report_entities=probes))
         row = self.obj["results"][0]
         registry = [{"config_entry_id": "x", "entity_id": key} for key in ids]
@@ -221,3 +221,56 @@ class RegressionTests(unittest.TestCase):
             with self.assertRaises(config.Invalid):
                 config.validate(dict(version=1, integrations={"owner/demo": dict(domain="demo",
                                 expect=dict(report_entities=probes))}), Path.cwd())
+
+    def test_optional_selectors_require_one_enabled_entity(self):
+        from ha_smoketest.entity_diagnostics import describe
+
+        selector = "sensor.*_last_delivery"
+        tank = "sensor.back_last_delivery"
+        other = "sensor.front_last_delivery"
+        expect = dict(entity_ids=[], allow_unknown=[selector], report_entities={"last": selector})
+        plan = dict(version=1, integrations={"owner/demo": dict(domain="demo", expect=expect)})
+        config.validate(plan, Path.cwd())
+        for ids, states, observation, count in (
+            ({tank}, {tank: "unknown", other: "unknown"}, "unknown", 1),
+            ({tank, other}, {tank: "unknown", other: "ok"}, "ambiguous", 0),
+            ({tank, other}, {tank: "unknown"}, "ambiguous", 0),
+            ({tank}, {tank: "unavailable"}, "unavailable", 0),
+            ({tank}, {tank: ""}, "empty", 0),
+            ({tank}, {}, "missing", 0),
+            ({"binary_sensor.back_last_delivery"}, {}, "missing", 0),
+            (set(), {tank: "unknown"}, "missing", 0),
+        ):
+            with self.subTest(ids=ids, observation=observation):
+                detail, expected = describe(ids, states, expect)
+                self.assertEqual(detail["observed"]["last"], observation)
+                self.assertEqual(detail["optional"], count)
+                self.assertEqual(expected, {tank} if count else set())
+        expect["allow_unknown"].append(tank)
+        self.assertEqual(describe({tank}, {tank: "unknown"}, expect)[0]["optional"], 1)
+        expect.update(allow_unknown=[selector], entity_ids=[tank])
+        self.assertFalse(describe({tank}, {tank: "unknown"}, expect)[1])
+        with self.assertRaises(config.Invalid):
+            config.validate(plan, Path.cwd())
+
+    def test_optional_selectors_reject_broad_or_malformed_patterns(self):
+        for bad in ("*", "*.level", "sensor.*", "sensor.*_", "sensor.*_*", "sensor.a*", 3, None):
+            with self.subTest(selector=bad), self.assertRaises(config.Invalid):
+                config.validate(dict(version=1, integrations={"owner/demo": dict(
+                    domain="demo", expect=dict(allow_unknown=[bad]))}), Path.cwd())
+
+    def test_optional_selector_does_not_satisfy_minimum(self):
+        client = HomeAssistant("http://localhost")
+        eid = "sensor.tank_last_delivery"
+        spec = dict(domain="demo", setup="flow", expect=dict(
+            min_entities=1, entity_ids=[], allow_unknown=["sensor.*_last_delivery"]))
+        registry = [{"config_entry_id": "x", "entity_id": eid}]
+        row = reporting.new_result_row("owner/demo", "demo")
+        with patch.object(client, "configure"), patch.object(client, "registry", return_value=registry), \
+                patch("ha_smoketest.homeassistant.time.sleep", side_effect=TimeoutError), \
+                patch.object(client, "call", side_effect=[[{"entry_id": "x", "state": "loaded"}],
+                    [{"entity_id": eid, "state": "unknown"}]]):
+            cli.check_entry(client, "demo", spec, row, 3)
+        self.assertEqual(row["failure_category"], "entity_readiness_timeout")
+        self.assertEqual(row["expected_unknown"], 1)
+        self.assertEqual(row["entities"]["healthy"], 0)

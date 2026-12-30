@@ -18,21 +18,28 @@ def classify(raw_state, *, present):
     return "healthy"
 
 
+def matching_ids(selector, ids):
+    """Match only within the supplied entry, independently of current states."""
+    if "*" not in selector:
+        return [selector] if selector in ids else []
+    prefix, suffix = selector.split("*")
+    return [eid for eid in ids if eid.startswith(prefix) and eid.endswith(suffix)]
+
+
 def observe(selector, ids, states):
-    """A device prefix may vary. Never guess which device to use."""
-    if "*" in selector:
-        prefix, suffix = selector.split("*")
-        matches = [eid for eid in ids if eid.startswith(prefix) and eid.endswith(suffix)]
-        if len(matches) > 1:
-            return "ambiguous"
-        if not matches:
-            return "missing"
-        selector = matches[0]
-    return classify(states.get(selector), present=selector in ids and selector in states)
+    matches = matching_ids(selector, ids)
+    if len(matches) != 1:
+        return "ambiguous" if matches else "missing"
+    eid = matches[0]
+    return classify(states.get(eid), present=eid in states)
 
 
 def describe(ids, states, expect):
-    allowed = set(expect.get("allow_unknown", []))
+    allowed = set()
+    for selector in expect.get("allow_unknown", []):
+        matches = matching_ids(selector, ids)
+        if len(matches) == 1:
+            allowed.add(matches[0])
     required = set(expect["entity_ids"])
     by_type = dict.fromkeys(TYPES, 0)
     optional, idle = set(), set()
